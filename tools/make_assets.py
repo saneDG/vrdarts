@@ -1,4 +1,5 @@
-"""Makes every texture and sound in assets/ from scratch. Needs numpy, scipy and opencv-python."""
+"""Makes every texture and sound in assets/ from scratch. Needs numpy, scipy, opencv-python,
+pillow, fonttools and brotli."""
 import wave
 from pathlib import Path
 
@@ -142,6 +143,31 @@ def glow():
     cv2.imwrite(str(ROOT / "textures" / "glow.png"), np.dstack([np.full((128, 128, 3), 255), a * 255]).astype(np.uint8))
 
 
+def numbers():
+    """The ring of numbers, as one picture. Two pictures' worth of detail keeps them smooth when small."""
+    import io
+    from fontTools.ttLib import TTFont
+    from PIL import Image, ImageDraw, ImageFont
+    font = TTFont(ROOT / "fonts" / "barlow-condensed-latin-700-normal.woff2")
+    font.flavor = None
+    plain = io.BytesIO()
+    font.save(plain)
+    size, metres = 4096, 0.46  # drawn at twice the final size
+    img = Image.new("L", (size, size))
+    for i, n in enumerate([20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]):
+        plain.seek(0)
+        f = ImageFont.truetype(plain, int(0.040 / metres * size))
+        tile = Image.new("L", (700, 700))
+        ImageDraw.Draw(tile).text((350, 350), str(n), 255, f, anchor="mm")
+        turn = -i * 18 + (180 if 5 < i < 15 else 0)  # none of them upside down
+        tile = tile.rotate(turn, Image.BICUBIC)
+        a = np.radians(i * 18)
+        x, y = size / 2 + np.sin(a) * 0.198 / metres * size, size / 2 - np.cos(a) * 0.198 / metres * size
+        img.paste(255, (int(x - 350), int(y - 350)), tile)
+    small = cv2.resize(np.array(img), (2048, 2048), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(ROOT / "textures" / "numbers.png"), small)
+
+
 RATE = 44100
 
 
@@ -240,5 +266,6 @@ if __name__ == "__main__":
     sisal()
     sky()
     glow()
+    numbers()
     sounds()
     icon()

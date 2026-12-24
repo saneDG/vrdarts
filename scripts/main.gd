@@ -7,7 +7,7 @@ const FLIGHTS := Color(0.85, 0.10, 0.08)
 const WARM_UP_DARTS := 5
 const HELP := "Hold the trigger, throw,\nand let go."
 const HELP_PICK := "Your other hand holds the darts.\nReach over and hold the trigger to take one.\nThen throw and let go."
-const HELP_AIM := "Point the dart until the ring turns green.\nThen just throw."
+const HELP_AIM := "Point at the board and hold still\nuntil the ring turns green.\nThen draw back and throw."
 const REACH := 0.18 ## How near the darts the throwing hand has to be, in metres.
 
 var pub := Pub.new()
@@ -107,6 +107,9 @@ func _build_panels() -> void:
 	(cursor.mesh as SphereMesh).height = 0.012
 	cursor.visible = false
 	pub.board.add_child(aimer)
+	aimer.locked_on.connect(func() -> void:
+		if not aimer.quiet:
+			rig.pulse(hand, 0.2, 0.012))
 	add_child(sparks)
 	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
 	banner.text = ""
@@ -286,14 +289,11 @@ func _tick_aim(delta: float) -> void:
 	if held == null or rig.flat or not held.visible:
 		aimer.reset()
 		return
-	var was := aimer.locked
 	aimer.quiet = Settings.aiming != 3 or state != THROW
 	var room := pub.board.global_transform
 	var raw := room.affine_inverse() * held.global_transform # Still as the controller holds it.
 	aimer.track(raw.origin, -raw.basis.z.normalized(), delta)
 	held.global_basis = room.basis * aimer.steady(raw, delta)
-	if aimer.locked and not was and not aimer.quiet:
-		rig.pulse(hand, 0.15, 0.01)
 
 
 func after(seconds: float, step: Callable) -> void:

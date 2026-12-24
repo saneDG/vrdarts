@@ -20,6 +20,7 @@ rm -rf build
 mkdir -p build/steam-frame build/dist
 engine --import
 engine -s tests/test_rules.gd
+engine -s tests/test_aimer.gd
 engine --fixed-fps 60 -s tests/play_through.gd
 engine --fixed-fps 90 -s tests/test_hands.gd
 engine -s tests/test_updater.gd

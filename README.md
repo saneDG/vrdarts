@@ -52,9 +52,10 @@ end on a double or on anything.
   itself. The menu shows what is really being drawn.
 - **Drawing** should stay on *Safe*. *Fast* and *Foveated* are experiments; foveation showed green flashes on a
   real Steam Frame.
-- **Aiming** is on *Fun* at first: point the dart at the board and a ring shows where it will go. It turns green
-  when it has locked, and then you just throw. The dart keeps facing the target in your hand while the
-  controller tips back and forth. *Real*, *Light* and *Strong* go by the movement of your hand
+- **Aiming** is on *Fun* at first. Point the dart at the board and hold still until the ring turns green, then
+  draw back and throw. Drawing back doesn't move the ring, though you can nudge it a little while your hand
+  rests there. To aim somewhere else, turn the dart before you draw. The dart itself keeps facing the target
+  while the controller tips. *Real*, *Light* and *Strong* go by the movement of your hand
   instead, with none, a little or a lot of help.
 
 ## Updates

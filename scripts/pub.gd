@@ -3,7 +3,6 @@ extends Node3D
 ## The room, and the board with its surround. Everything that moves with the board height is
 ## under `board`, whose origin is the centre of the bull on the face of the board.
 
-const FONT_BOLD := preload("res://assets/fonts/barlow-condensed-latin-700-normal.woff2")
 const AMBER := Color(1.0, 0.66, 0.36)
 
 var board := Node3D.new()
@@ -51,6 +50,14 @@ static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	m.emission_enabled = true
 	m.emission = color
 	m.emission_energy_multiplier = energy
+	return m
+
+
+## Looks lit up without being brighter than white. The edges of anything brighter can't be smoothed.
+static func lit(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
 	return m
 
 
@@ -238,7 +245,7 @@ func _hall() -> void:
 	add_mesh(self, box(Vector3(0.80, 0.006, 3.0)), material(Color(0.16, 0.05, 0.22), 1.0), Vector3(0, 0.003, 1.45))
 	for x: float in [-0.385, 0.385]:
 		add_mesh(self, box(Vector3(0.03, 0.007, 3.0)), material(Color(0.75, 0.52, 0.16), 0.8), Vector3(x, 0.0035, 1.45))
-	add_mesh(self, box(Vector3(0.74, 0.012, 0.038)), glow(Color(1.0, 0.68, 0.22), 1.6),
+	add_mesh(self, box(Vector3(0.74, 0.012, 0.038)), lit(Color(1.0, 0.72, 0.28)),
 			Vector3(0, 0.008, BoardMath.OCHE - 0.019))
 	_light(Vector3(-1.9, 2.5, 0.9), AMBER, 1.9, 5.0)
 	_light(Vector3(1.9, 2.5, 0.9), AMBER, 1.9, 5.0)
@@ -307,38 +314,14 @@ func _board() -> void:
 	back.name = "Back"
 	add_mesh(board, cylinder(BoardMath.R_SURROUND, BoardMath.R_SURROUND, 0.045, 96),
 			material(Color(0.016, 0.017, 0.019), 0.95), Vector3(0, 0, -0.0245), Vector3(PI / 2, 0, 0))
-	var disc := _disc(BoardMath.R_BOARD, 96)
+	# One flat disc carries the board, its numbers, the surround and the light, so that a single shader
+	# can keep all of their edges smooth.
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/board.gdshader")
 	mat.set_shader_parameter("sisal", load("res://assets/textures/sisal.png"))
-	add_mesh(board, disc, mat, Vector3.ZERO)
-	var band := TorusMesh.new()
-	band.inner_radius = BoardMath.R_BOARD - 0.002
-	band.outer_radius = BoardMath.R_BOARD + 0.003
-	band.rings = 96
-	band.ring_segments = 8
-	add_mesh(board, band, material(Color(0.6, 0.6, 0.62), 0.3, 0.8), Vector3.ZERO, Vector3(PI / 2, 0, 0))
-	for i in 20:
-		var label := Label3D.new()
-		label.text = str(BoardMath.ORDER[i])
-		label.font = FONT_BOLD
-		label.font_size = 96
-		label.pixel_size = 0.00036
-		label.outline_size = 0
-		label.modulate = Color(0.92, 0.91, 0.88)
-		label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		var a := i * TAU / 20.0
-		label.position = Vector3(sin(a), cos(a), 0) * 0.198 + Vector3(0, 0, 0.0015)
-		# Lower numbers are turned so none of them reads upside down.
-		label.rotation.z = -a + (PI if i > 5 and i < 15 else 0.0)
-		board.add_child(label)
-	# Halo light around the surround, and one shadow-casting spot for the darts.
-	var halo := TorusMesh.new()
-	halo.inner_radius = 0.352
-	halo.outer_radius = 0.366
-	halo.rings = 96
-	halo.ring_segments = 8
-	add_mesh(board, halo, glow(Color(1.0, 0.86, 0.66), 2.2), Vector3(0, 0, -0.035), Vector3(PI / 2, 0, 0))
+	mat.set_shader_parameter("numbers", load("res://assets/textures/numbers.png"))
+	add_mesh(board, _disc(0.37, 96), mat, Vector3.ZERO)
+	# A shadow-casting spot for the darts.
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0.28, 1.0, 1.25)
 	board.add_child(spot)
