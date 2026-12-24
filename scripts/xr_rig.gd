@@ -37,7 +37,10 @@ var hands: Array[Hand] = [Hand.new(), Hand.new()]
 ## Tests set this to stand in for a headset.
 var start_override := Callable()
 
-var _models: Node3D
+## The hand that shows only its dart, or -1. A controller in the same place would hide the dart.
+var dart_hand := -1
+
+var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
 var _lost_for := 0.0
 var _api: OpenXRAPIExtension
@@ -69,6 +72,7 @@ func _start_xr() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	_api = OpenXRAPIExtension.new()
+	position.z = STAND_Z # Close enough until the headset says where the player stands.
 	xr.session_begun.connect(_on_session_begun)
 	xr.session_focussed.connect(func() -> void:
 		focused = true
@@ -82,8 +86,12 @@ func _start_xr() -> void:
 	xr.pose_recentered.connect(recentre)
 	add_hands()
 	# The runtime's own controller models, when it offers them.
-	_models = OpenXRRenderModelManager.new()
-	add_child(_models)
+	for i in 2:
+		var models := OpenXRRenderModelManager.new()
+		models.tracker = [OpenXRRenderModelManager.RENDER_MODEL_TRACKER_LEFT_HAND,
+				OpenXRRenderModelManager.RENDER_MODEL_TRACKER_RIGHT_HAND][i]
+		add_child(models)
+		_models.append(models)
 	print("OpenXR runtime: ", xr.get_system_info())
 
 
@@ -208,9 +216,8 @@ func tick(delta: float) -> void:
 		if _place_wait > 0.4:
 			recentre()
 			session_ready.emit()
-	var have_models := _models != null and _models.get_child_count() > 0
 	for i in 2:
-		_tick_hand(i, now, have_models)
+		_tick_hand(i, now)
 	_lost_for = 0.0 if hands[0].tracked or hands[1].tracked else _lost_for + delta
 	_move(delta)
 
@@ -220,11 +227,14 @@ func hands_lost() -> bool:
 	return not flat and _lost_for > 2.0
 
 
-func _tick_hand(i: int, now: float, have_models: bool) -> void:
+func _tick_hand(i: int, now: float) -> void:
 	var h := hands[i]
 	var was := h.tracked
 	h.tracked = h.aim.get_is_active() and h.aim.get_has_tracking_data()
-	h.stand_in.visible = h.tracked and not have_models
+	var has_model := not _models.is_empty() and _models[i].get_child_count() > 0
+	h.stand_in.visible = h.tracked and not has_model and i != dart_hand
+	if not _models.is_empty():
+		_models[i].visible = i != dart_hand
 	if not h.tracked:
 		h.samples.clear()
 		if was:

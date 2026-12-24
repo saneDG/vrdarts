@@ -162,6 +162,7 @@ func bull() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	rig.dart_hand = -1 if menu_panel.visible or state == MENU else hand
 	rig.tick(delta)
 	lost.visible = rig.hands_lost()
 	if menu_panel.visible:
