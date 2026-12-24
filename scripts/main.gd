@@ -47,7 +47,7 @@ func _ready() -> void:
 	add_child(pub)
 	add_child(rig)
 	rig.start()
-	rig.set_picture(Settings.picture, Settings.foveation)
+	rig.set_picture(Settings.picture, Settings.drawing)
 	rig.connect_buttons()
 	hand = Settings.last_hand
 	ui_hand = hand
@@ -65,7 +65,7 @@ func _ready() -> void:
 	menu.recentre.connect(func() -> void: rig.recentre())
 	menu.height_changed.connect(set_board_height)
 	menu.hand_changed.connect(func() -> void: hand = Settings.last_hand)
-	menu.picture_changed.connect(func() -> void: rig.set_picture(Settings.picture, Settings.foveation))
+	menu.picture_changed.connect(func() -> void: rig.set_picture(Settings.picture, Settings.drawing))
 	menu.quit.connect(func() -> void:
 		Settings.save()
 		get_tree().quit())

@@ -128,8 +128,8 @@ func _ready() -> void:
 	_row(right, "Picture", ["Normal", "Sharp", "Sharpest"], Settings.picture, func(i: int) -> void:
 		Settings.picture = i
 		picture_changed.emit())
-	_row(right, "Foveation", ["Off", "Light", "Strong"], Settings.foveation, func(i: int) -> void:
-		Settings.foveation = i
+	_row(right, "Drawing", ["Safe", "Fast", "Foveated"], Settings.drawing, func(i: int) -> void:
+		Settings.drawing = i
 		picture_changed.emit())
 	_row(right, "Volume", ["Off", "Low", "Mid", "Full"], _volume_step(), func(i: int) -> void:
 		Settings.volume = [0.0, 0.25, 0.5, 0.8][i]

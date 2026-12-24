@@ -15,8 +15,12 @@ const PRESS := 0.55
 const HOLD_OFFSET := Vector3(0.0, 0.010, -0.035)
 ## Pixels across, per eye. The first is what the Steam Frame gives games by default. Its screens have
 ## 2160, but the lenses enlarge the middle, so a sharp middle takes more than that.
-const PICTURE: Array[float] = [1728.0, 2592.0, 3240.0]
-const FOVEATION: Array[int] = [0, 1, 3] ## Off, light, strong: levels of XR_FB_foveation.
+const PICTURE: Array[float] = [1728.0, 2160.0, 2700.0]
+
+## Ways of drawing. Fast works around a Godot bug that slows the Steam Frame down (split_pass.gd).
+## Foveated also draws less detail away from where the eyes look.
+enum {SAFE, FAST, FOVEATED}
+
 const MOVE_SPEED := 0.7
 
 
@@ -51,7 +55,7 @@ var dart_out := 0
 var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
 var _picture := 0
-var _foveation := 0
+var _drawing := SAFE
 var _width := 1728.0
 var _rate := 0.0
 var _settle := 5.0
@@ -84,8 +88,6 @@ func start() -> void:
 
 func _start_xr() -> void:
 	get_viewport().use_xr = true
-	camera.compositor = Compositor.new()
-	camera.compositor.compositor_effects = [SplitPass.new()]
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	_api = OpenXRAPIExtension.new()
@@ -243,11 +245,10 @@ func tick(delta: float) -> void:
 	_move(delta)
 
 
-## Picture is an index into PICTURE. Foveation is one into FOVEATION: it draws in full detail where
-## you look and in less detail around it, which pays for the higher resolution.
-func set_picture(picture: int, foveation: int) -> void:
+## Picture is an index into PICTURE. Drawing is one of SAFE, FAST and FOVEATED.
+func set_picture(picture: int, drawing: int) -> void:
 	_picture = picture
-	_foveation = foveation
+	_drawing = drawing
 	_width = PICTURE[picture]
 	_apply_picture()
 
@@ -258,19 +259,27 @@ func _apply_picture() -> void:
 	_settle = 4.0
 	_slow = 0
 	_frames = 0
+	var foveated := _drawing == FOVEATED and xr.is_foveation_supported()
+	# Safe leaves Godot's drawing completely alone. The other two are still being tried out.
+	if (_drawing != SAFE) != (camera.compositor != null):
+		camera.compositor = null
+		if _drawing != SAFE:
+			camera.compositor = Compositor.new()
+			camera.compositor.compositor_effects = [SplitPass.new()]
+	var level := 3 if foveated else 0
+	var remake := xr.foveation_level != level
+	if remake:
+		xr.foveation_level = level
+	var mode := Viewport.VRS_XR if foveated else Viewport.VRS_DISABLED
+	if get_viewport().vrs_mode != mode:
+		get_viewport().vrs_mode = mode
 	var suggested := xr.get_render_target_size().x / xr.render_target_size_multiplier
 	if suggested >= 1.0:
-		xr.render_target_size_multiplier = clampf(_width / suggested, 0.5, 2.0)
-	var level := FOVEATION[_foveation]
-	if xr.is_foveation_supported():
-		if level > 0:
-			xr.foveation_level = level
-		var mode := Viewport.VRS_XR if level > 0 else Viewport.VRS_DISABLED
-		if get_viewport().vrs_mode != mode:
-			get_viewport().vrs_mode = mode
-	print("Picture: %s per eye, foveation %d (%s, %s)" % [xr.get_render_target_size(), level,
-			"supported" if xr.is_foveation_supported() else "not supported",
-			"follows the eyes" if xr.is_eye_gaze_interaction_supported() else "fixed"])
+		var scale_now := clampf(_width / suggested, 0.5, 2.0)
+		if remake and is_equal_approx(scale_now, xr.render_target_size_multiplier):
+			scale_now *= 0.99 # The headset's images only take on foveation when they are made again.
+		xr.render_target_size_multiplier = scale_now
+	print("Picture: %s per eye, drawing %s" % [xr.get_render_target_size(), ["safe", "fast", "foveated"][_drawing]])
 
 
 ## What is really being drawn, for the menu.
@@ -281,7 +290,7 @@ func picture_status() -> String:
 	var text := "Drawing %d × %d per eye" % [size.x, size.y]
 	if _rate > 0.0:
 		text += ", %d of %d frames a second" % [roundi(_rate), roundi(xr.display_refresh_rate)]
-	if FOVEATION[_foveation] > 0:
+	if _drawing == FOVEATED:
 		if not xr.is_foveation_supported():
 			text += ", no foveation here"
 		else:
@@ -291,8 +300,8 @@ func picture_status() -> String:
 	return text
 
 
-## A smooth picture matters more than a sharp one. When frames keep arriving late, this first uses
-## stronger foveation and then draws a little less sharply.
+## A smooth picture matters more than a sharp one. When frames keep arriving late, this draws a
+## little less sharply.
 func _watch_speed(now: float, delta: float) -> void:
 	if xr == null or not focused:
 		_frames = 0
@@ -310,12 +319,9 @@ func _watch_speed(now: float, delta: float) -> void:
 	_slow = _slow + 1 if xr.display_refresh_rate > 1.0 and _rate < xr.display_refresh_rate * 0.88 else 0
 	if _slow < 2:
 		return
-	if _foveation > 0 and _foveation < FOVEATION.size() - 1 and xr.is_foveation_supported():
-		_foveation = FOVEATION.size() - 1
-	elif _width > PICTURE[0]:
-		_width = maxf(_width * 0.88, PICTURE[0])
-	else:
+	if _width <= PICTURE[0]:
 		return
+	_width = maxf(_width * 0.88, PICTURE[0])
 	print("Only %.0f of %.0f frames a second, so drawing less." % [_rate, xr.display_refresh_rate])
 	_apply_picture()
 

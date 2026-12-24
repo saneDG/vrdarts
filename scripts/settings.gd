@@ -18,8 +18,8 @@ var pick_up := true
 var knows_pick_up := false
 ## 0 = normal, 1 = sharp, 2 = sharpest.
 var picture := 1
-## Foveation: 0 = off, 1 = light, 2 = strong.
-var foveation := 1
+## XrRig.SAFE, FAST or FOVEATED.
+var drawing := 0
 var volume := 0.8
 var warmed_up := false
 var last_hand := 1
@@ -34,7 +34,7 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "picture", "foveation", "volume", "warmed_up", "last_hand", "gain", "yaw",
+const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "picture", "drawing", "volume", "warmed_up", "last_hand", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 

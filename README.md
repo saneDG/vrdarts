@@ -47,10 +47,10 @@ end on a double or on anything.
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
 - **Flight** sets how fast the dart travels and how high it arcs. **Dart up or down** and **Dart in or out**
   turn the dart in your hand. None of these changes where you hit, so there's no need to tune again.
-- **Picture** draws at 1728, 2592 or 3240 pixels across per eye. The screens have 2160, but the lenses enlarge
-  the middle, so more than that still helps. **Foveation** uses the headset's eye tracking to draw in full
-  detail where you look and in less detail around it. If frames arrive late, the game uses stronger foveation
-  and then lowers the resolution by itself. The menu shows what is really being drawn.
+- **Picture** draws at 1728, 2160 or 2700 pixels across per eye. If frames arrive late, the game lowers it by
+  itself. The menu shows what is really being drawn.
+- **Drawing** should stay on *Safe*. *Fast* and *Foveated* are experiments; foveation showed green flashes on a
+  real Steam Frame.
 - **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
 
 ## Updates
