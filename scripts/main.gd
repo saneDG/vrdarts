@@ -7,7 +7,7 @@ const FLIGHTS := Color(0.85, 0.10, 0.08)
 const WARM_UP_DARTS := 5
 const HELP := "Hold the trigger, throw,\nand let go."
 const HELP_PICK := "Your other hand holds the darts.\nReach over and hold the trigger to take one.\nThen throw and let go."
-const HELP_AIM := "Point at the board and hold still\nuntil the ring turns green.\nThen draw back and throw."
+const HELP_AIM := "Hold the trigger and point at the board\nuntil the ring turns green.\nThen draw back and throw."
 const REACH := 0.18 ## How near the darts the throwing hand has to be, in metres.
 
 var pub := Pub.new()
@@ -290,6 +290,7 @@ func _tick_aim(delta: float) -> void:
 		aimer.reset()
 		return
 	aimer.quiet = Settings.aiming != 3 or state != THROW
+	aimer.gripped = armed
 	var room := pub.board.global_transform
 	var raw := room.affine_inverse() * held.global_transform # Still as the controller holds it.
 	aimer.track(raw.origin, -raw.basis.z.normalized(), delta)
@@ -494,9 +495,10 @@ func _on_released(h: int) -> void:
 		return
 	var e := ThrowModel.estimate(rig.hands[h].samples)
 	if e.is_empty():
-		return # Not a throw. The dart stays in the hand.
+		aimer.unlock() # Not a throw. The dart stays in the hand, free to aim again.
+		return
 	var v := ThrowModel.launch(e.velocity, e.position, bull(), Settings.gain[h], Settings.yaw[h],
-			Settings.pitch[h], mini(Settings.aiming, 2), Settings.flight)
+			Settings.pitch[h], 1 if Settings.aiming == 3 and aimer.locked else mini(Settings.aiming, 2), Settings.flight)
 	if Settings.aiming == 3 and state != WARM_UP and aimer.locked:
 		v = _to_marker(e.position, v)
 	pending_raw = {"raw": e.velocity, "from": e.position}
@@ -511,7 +513,15 @@ func _to_marker(from: Vector3, v: Vector3) -> Vector3:
 	if v.z < -0.5:
 		var at := ThrowModel.position_at(tip, v, (bull().z - tip.z) / v.z) - bull()
 		thrown = Vector2(at.x, at.y)
-	var land := Aimer.landing(aimer.target, thrown)
+	# Everyone throws a bit high, low or to one side. What counts is how this throw differs from that.
+	var off := thrown - aimer.target
+	var n: int = Settings.habit_throws[hand]
+	Settings.habit[hand] = (Settings.habit[hand] as Vector2).lerp(off.limit_length(0.40), maxf(1.0 / (n + 1), 0.12))
+	Settings.habit_throws[hand] = n + 1
+	off -= Settings.habit[hand]
+	var land := Aimer.landing(aimer.target, off, Settings.habit_spread[hand])
+	if n > 0:
+		Settings.habit_spread[hand] = lerpf(Settings.habit_spread[hand], minf(off.length(), 0.3), 0.10)
 	var to := bull() + Vector3(land.x, land.y, 0)
 	var time := from.distance_to(to) / (ThrowModel.FLIGHT_SPEED[Settings.flight] * 0.92)
 	for i in 4: # The tip leads the balance point, by an amount that depends on the launch.
@@ -723,6 +733,9 @@ func _finish_warm_up(complete: bool) -> void:
 		Settings.gain[hand] = cal.gain
 		Settings.yaw[hand] = cal.yaw
 		Settings.pitch[hand] = cal.pitch
+		Settings.habit[hand] = Vector2.ZERO
+		Settings.habit_throws[hand] = 0
+		Settings.habit_spread[hand] = 0.09
 		print("Throw tuned for hand %d: %s" % [hand, cal])
 	Settings.warmed_up = true
 	Settings.save()

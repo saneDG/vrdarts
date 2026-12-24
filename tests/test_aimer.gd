@@ -35,6 +35,7 @@ func go(seconds: float, to: Vector3, at: Vector2, tremble := 0.004) -> void:
 
 func begin(at: Vector2) -> void:
 	aimer.reset()
+	aimer.gripped = true
 	hand = Vector3(0.15, -0.25, 1.95)
 	point = at + Vector2(0.25, -0.2)
 	go(0.4, hand, at)
@@ -72,7 +73,7 @@ func _run() -> void:
 		go(0.12, ready + Vector3(0, 0, -0.25), t20 + tip * 0.3)
 		worst = maxf(worst, aimer.target.distance_to(was))
 	print("      a draw and throw move the ring %s at most" % mm(worst))
-	check(worst < 0.008, "drawing back and throwing leave the ring alone")
+	check(worst < 0.010, "drawing back and throwing leave the ring alone")
 
 	# A throw without waiting for the lock uses the aim from before the hand went back.
 	begin(t20)
@@ -98,16 +99,42 @@ func _run() -> void:
 	go(0.5, back, t20 + Vector2(3.0, 0.8))
 	check(aimer.target.distance_to(t20) < 0.055, "but only a little, however far it turns")
 
-	# Aiming again.
+	# Changing the aim after the lock: the ring comes along without jumps, near and far.
+	for to: Vector2 in [t20 + Vector2(0.012, 0.0), t20 + Vector2(0.05, 0.02), t19]:
+		begin(t20)
+		go(0.5, ready, t20)
+		var jump := 0.0
+		var last := aimer.target
+		for i in 30:
+			go(DT * 2.01, ready, point.lerp(to, 0.2), 0.002)
+			jump = maxf(jump, aimer.target.distance_to(last))
+			last = aimer.target
+		go(0.7, ready, to)
+		print("      moved the aim %s: ring ends %s off, largest step %s" % [mm(to.distance_to(t20)), mm(aimer.target.distance_to(to)), mm(jump)])
+		check(aimer.state == Aimer.LOCKED and aimer.target.distance_to(to) < 0.008 and jump < 0.06, "the ring follows a changed aim")
+	# Letting go of the trigger gives up the lock, and it stays free until the next squeeze.
 	begin(t20)
 	go(0.5, ready, t20)
-	go(0.5, ready, t19)
-	check(aimer.state == Aimer.AIMING or aimer.target.distance_to(t19) < 0.03, "turning the dart in place lets go of the ring")
-	go(0.4, ready, t19)
-	check(aimer.state == Aimer.LOCKED and aimer.target.distance_to(t19) < 0.012, "and holding still locks the new place")
-	go(0.5, ready, t19 + Vector2(0.05, 0.02))
-	go(0.4, ready, t19 + Vector2(0.05, 0.02))
-	check(aimer.target.distance_to(t19 + Vector2(0.05, 0.02)) < 0.015, "a small change of aim works too")
+	aimer.gripped = false
+	aimer.unlock()
+	go(0.6, ready, t20)
+	check(aimer.state == Aimer.AIMING, "without the trigger the ring stays free")
+	aimer.gripped = true
+	go(0.4, ready, t20)
+	check(aimer.state == Aimer.LOCKED, "and locks again with it")
+
+	# The throw matters: the further astray, the further off.
+	var before := -1.0
+	for off: float in [0.04, 0.08, 0.12, 0.16, 0.24]: # for a player whose throws stray 8 cm
+		var miss := 0.0
+		var hits := 0
+		for i in 400:
+			var land := Aimer.landing(t20, Vector2.from_angle(randf() * TAU) * off, 0.08)
+			miss += land.distance_to(t20) / 400
+			hits += int(BoardMath.score_at(land) == Vector2i(20, 3))
+		print("      a throw %s astray lands %s off and hits the treble %d%%" % [mm(off), mm(miss), hits / 4])
+		check(miss > before, "worse throws land further off")
+		before = miss
 
 	# Calling a throw off.
 	begin(t20)

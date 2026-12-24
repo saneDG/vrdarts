@@ -2,9 +2,9 @@ class_name Aimer
 extends Node3D
 ## Fun aiming. Point the dart at the board and a ring shows where it will go. A throw has three parts:
 ##
-## AIMING  The ring follows the dart. Holding the dart still locks it.
-## LOCKED  The hand is still where it aimed. Trembling changes nothing, but turning the dart towards
-##         another place aims again.
+## AIMING  The ring follows the dart. Holding it still, with the trigger held, locks it.
+## LOCKED  The hand is still where it aimed. The ring still follows, smoothly and a little heavily, so
+##         the aim can be changed as much as the player likes.
 ## DRAWN   The hand has gone back for the throw. That always tips a controller, so tipping no longer
 ##         counts. A hand that has come to rest can still nudge the ring a little.
 ##
@@ -22,8 +22,8 @@ const TURN := 16.0 ## How quickly the dart turns to where it should point.
 
 const DWELL := 0.22 ## Seconds of holding still that lock the ring,
 const STEADY := 0.028 ## and how far it may wander meanwhile, in metres on the board.
-const LEAVE := 0.035 ## Pointing this far from a locked ring may be a new aim,
-const LEAVE_TIME := 0.16 ## if the hand hasn't started to draw back by then.
+const LEAVE_TIME := 0.35 ## Pointing past the board for this long gives up the lock.
+const BEFORE := 0.10 ## The dart tips this long before the hand visibly goes back, in seconds.
 
 const DRAW := 0.035 ## The hand has gone this far back, in metres: a throw has begun.
 const AWAY := 0.09 ## Or this far in any direction.
@@ -33,12 +33,15 @@ const HOME := 0.045 ## Back to within this of where it aimed, the hand is aiming
 const NUDGE := 0.12 ## How much of a turn counts while drawn,
 const NUDGE_MAX := 0.045 ## and how far it can move the ring in all, in metres.
 const REST := 0.12 ## Slower than this, in m/s, a drawn hand is at rest.
+const STRAY := 0.009 ## How far off a typical throw lands, in metres. Larger makes the throw matter more.
 const GIVE_UP := 0.8 ## Resting this long while pointing elsewhere on the board is a new aim.
 
 var state := AIMING
 var target := Vector2.ZERO
 ## Steadies the dart without showing the ring, for the more realistic ways of aiming.
 var quiet := false
+## The trigger is held. Letting go of it gives up the lock.
+var gripped := false
 var locked: bool:
 	get:
 		return state != AIMING
@@ -48,6 +51,7 @@ var _seen := false ## It points at the board.
 var _anchor := Vector2.ZERO
 var _still := 0.0
 var _leaving := 0.0
+var _locked_at := 0.0
 var _home := Vector3.ZERO ## Where the hand was when it aimed.
 var _lock := Vector2.ZERO ## The ring before any nudge.
 var _start := Vector2.ZERO ## Where it first locked.
@@ -139,7 +143,8 @@ func _pointed(from: Vector3, dir: Vector3) -> Vector2:
 
 
 func _remember(from: Vector3) -> void:
-	_past.append({"time": _time, "from": from, "point": _point, "seen": _seen})
+	_past.append({"time": _time, "from": from, "point": _point, "seen": _seen,
+			"ring": target})
 	while _time - (_past[0].time as float) > 0.6:
 		_past.pop_front()
 
@@ -147,11 +152,11 @@ func _remember(from: Vector3) -> void:
 func _aim(from: Vector3, delta: float) -> void:
 	# A throw that begins before the ring has locked uses the aim from just before the hand moved.
 	var start := _ready_moment(from)
-	if not start.is_empty():
+	if not start.is_empty() and gripped:
 		_lock_at(start.point, start.from)
 		state = DRAWN
 		return
-	if _seen and _speed < FAST:
+	if _seen and gripped and _speed < FAST:
 		if _still == 0.0 or _point.distance_to(_anchor) > STEADY:
 			_anchor = _point
 			_still = 0.0
@@ -172,7 +177,7 @@ func _ready_moment(from: Vector3) -> Dictionary:
 	if front < 0 or from.z - (_past[front].from as Vector3).z < DRAW:
 		return {}
 	# The dart tips a little before the hand visibly moves, so look slightly further back.
-	var wanted: float = _past[front].time - 0.08
+	var wanted: float = _past[front].time - BEFORE
 	for i in range(front, -1, -1):
 		if _past[i].time <= wanted or i == 0:
 			return _past[i] if _past[i].seen else {}
@@ -182,26 +187,30 @@ func _ready_moment(from: Vector3) -> Dictionary:
 func _hold(from: Vector3, delta: float) -> void:
 	var away := from - _home
 	if away.z > DRAW or away.length() > AWAY or _speed > FAST:
+		# The throw begins. The controller has been tipping for a moment already, and the ring with it,
+		# so it goes back to where it was just before.
+		var start := _ready_moment(from)
+		if start.is_empty():
+			start = _past[maxi(_past.size() - 14, 0)]
+		_lock = start.ring if start.time > _locked_at else target
+		_start = _lock
+		target = _lock
 		state = DRAWN
 		_rest = 0.0
 		_rest_point = Vector2.INF
 		_nudge = Vector2.ZERO
 		_back = 0.0
 		return
-	if _speed < 0.08:
-		_home = _home.lerp(from, 1.0 - exp(-delta * 2.0))
-	var off := _point.distance_to(_lock)
-	if off < LEAVE:
+	if _speed < 0.10:
+		_home = _home.lerp(from, 1.0 - exp(-delta * 3.0))
+	if _seen:
 		_leaving = 0.0
-		if off < 0.018 and _speed < 0.08: # Settle gently onto what the player really points at.
-			_lock = _lock.lerp(_point, 1.0 - exp(-delta * 1.2))
-			target = _lock
-		return
-	# The dart has turned away. Wait a moment: at the start of a throw the hand is about to go back.
-	_leaving += delta
-	if _leaving > LEAVE_TIME and _speed < 0.25:
-		state = AIMING
-		_still = 0.0
+		var far := clampf(target.distance_to(_point) / 0.06, 0.0, 1.0)
+		target = target.lerp(_point, 1.0 - exp(-delta * lerpf(2.5, 12.0, far)))
+	else:
+		_leaving += delta
+		if _leaving > LEAVE_TIME:
+			unlock()
 
 
 func _draw_back(from: Vector3, raw: Vector2, delta: float) -> void:
@@ -234,13 +243,19 @@ func _draw_back(from: Vector3, raw: Vector2, delta: float) -> void:
 	target = _start + (_lock + _nudge - _start).limit_length(NUDGE_MAX)
 	if _rest > GIVE_UP and _seen and _point.distance_to(target) > 0.10 and _point.distance_to(_rest_point) < 0.05 \
 			and _point.length() < BoardMath.R_BOARD:
-		state = AIMING
-		_still = 0.0
-		_past.clear()
+		unlock()
+
+
+## Back to a ring that follows the dart freely.
+func unlock() -> void:
+	state = AIMING
+	_still = 0.0
+	_past.clear()
 
 
 func _lock_at(point: Vector2, from: Vector3) -> void:
 	state = LOCKED
+	_locked_at = _time
 	target = point
 	_lock = point
 	_start = point
@@ -287,7 +302,10 @@ func _show(delta: float) -> void:
 	_ring.scale = Vector3.ONE * size
 
 
-## Where the dart lands: the ring, eased towards a treble, double or bull right next to it, plus a
-## little of how the throw really went.
-static func landing(aim: Vector2, thrown: Vector2) -> Vector2:
-	return BoardMath.magnet(aim, 0.7, 0.014) + (thrown - aim).limit_length(0.10) * 0.045
+## Where the dart lands. The throw decides, and the ring pulls. `off` is how far this throw went from
+## the ring compared with how this player usually throws, and `spread` is how far their throws
+## usually stray. So a throw that is good for this player lands by the ring, and a bad one is off in
+## the direction it was thrown. Next to a treble, double or bull the dart is helped in.
+static func landing(aim: Vector2, off: Vector2, spread: float) -> Vector2:
+	var u := off / clampf(spread, 0.04, 0.16)
+	return BoardMath.magnet(aim + u.limit_length(3.5) * u.limit_length(3.5).length() * STRAY, 0.75, 0.020)

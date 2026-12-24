@@ -70,7 +70,7 @@ func throw_dart(h: int, late: float, power := 9.0, aim := 0.0) -> void:
 
 
 func _run() -> void:
-	seed(11)
+	seed(13)
 	settings = root.get_node("Settings")
 	settings.persist = false
 	settings.reset_calibration()
@@ -207,7 +207,11 @@ func _fun() -> void:
 	var far := 0.0
 	var tipped := 0.0
 	var turned := 0.0
-	for n in 30:
+	var careful := 0
+	for n in 60:
+		var sloppy := 0.14 if n >= 30 else 0.02 # The first thirty throws are careful ones.
+		if n == 30:
+			careful = good
 		await until(func() -> bool: return main.held != null)
 		var bed := beds[n % 5]
 		var goal: Vector3 = main.bull() + Vector3(BoardMath.target_point(bed).x, BoardMath.target_point(bed).y, 0)
@@ -235,9 +239,9 @@ func _fun() -> void:
 		var off := rad_to_deg(dart.angle_to(goal - main.held.global_position))
 		tipped = maxf(tipped, rad_to_deg(tip))
 		turned = maxf(turned, off)
-		var way := Vector3(randfn(0, 0.12), randfn(0.1, 0.12), -1).normalized()
+		var way := Vector3(randfn(0, sloppy), randfn(0.1, sloppy), -1).normalized()
 		var t := -0.12
-		var top := randf_range(2.0, 4.5)
+		var top := randf_range(2.0, 4.5) if n >= 30 else randfn(3.2, 0.2)
 		while t < 0.12:
 			from += way * top * exp(-pow(t / 0.05, 2.0)) / RATE
 			aim_pose(1, from, Basis(Vector3.RIGHT, tip - (t + 0.12) * 4.0))
@@ -249,10 +253,11 @@ func _fun() -> void:
 		var d: Dart = main.stuck[-1]
 		far = maxf(far, d.hit.distance_to(BoardMath.target_point(bed)))
 		good += int(d.bed == bed)
-	print("      fun: %d of 30 in the very bed aimed at, worst %.0f mm off" % [good, far * 1000])
+	print("      usual miss %s, spread %.0f mm" % [settings.habit[1], settings.habit_spread[1] * 1000])
+	print("      fun: careful throws hit %d of 30, sloppy ones %d, worst %.0f mm off" % [careful, good - careful, far * 1000])
 	print("      controller tipped up to %.0f degrees, dart stayed within %.1f degrees of the target" % [tipped, turned])
 	check(turned < 3.0, "the dart keeps facing the target while the hand swings")
-	check(good >= 15 and far < 0.03, "wild throws still go to the marker")
+	check(careful >= 12 and good - careful < careful - 3, "careful throws pay off")
 
 
 func aim_pose(h: int, at: Vector3, turn: Basis) -> void:

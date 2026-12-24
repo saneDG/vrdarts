@@ -28,6 +28,10 @@ var last_hand := 1
 var gain: Array = [1.5, 1.5]
 var yaw: Array = [0.0, 0.0]
 var pitch: Array = [0.05, 0.05]
+## How this player usually misses the ring in fun aiming, per hand, and from how many throws.
+var habit: Array = [Vector2.ZERO, Vector2.ZERO]
+var habit_throws: Array = [0, 0]
+var habit_spread: Array = [0.09, 0.09]
 ## Last match setup.
 var mode := "501"
 var double_out := true
@@ -35,7 +39,7 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["aiming", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "knows_aim", "picture", "drawing", "volume", "warmed_up", "last_hand", "gain", "yaw",
+const KEYS := ["aiming", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "knows_aim", "picture", "drawing", "volume", "warmed_up", "last_hand", "habit", "habit_throws", "habit_spread", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 
@@ -65,6 +69,9 @@ func reset_calibration() -> void:
 	gain = [1.5, 1.5]
 	yaw = [0.0, 0.0]
 	pitch = [0.05, 0.05]
+	habit = [Vector2.ZERO, Vector2.ZERO]
+	habit_throws = [0, 0]
+	habit_spread = [0.09, 0.09]
 
 
 func apply_volume() -> void:
