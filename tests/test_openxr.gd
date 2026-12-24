@@ -23,9 +23,12 @@ func _run() -> void:
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	var rig: XrRig = main.rig
-	check(not rig.flat, "OpenXR started")
-	if not rig.flat: # Draw tiny pictures, so a computer without a graphics card keeps up.
-		rig.xr.render_target_size_multiplier = 0.1
+	if rig.flat:
+		quit(3)
+		return
+	print("ok    OpenXR started")
+	# Draw tiny pictures, so a computer without a graphics card keeps up.
+	rig.xr.render_target_size_multiplier = 0.1
 	var end := Time.get_ticks_msec() + 60000
 	while Time.get_ticks_msec() < end and not (main.held != null and rig.hands[0].tracked and rig.hands[1].tracked):
 		await process_frame
