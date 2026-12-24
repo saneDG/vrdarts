@@ -12,6 +12,12 @@ var flight := 1
 ## How the dart sits in the hand, in degrees: up, and towards the outside of the hand.
 var dart_up := 0
 var dart_out := 0
+## Take each dart from the other hand. When off, the next dart appears in the throwing hand.
+var pick_up := true
+## Set once the player has taken a dart, so the hint stays away.
+var knows_pick_up := false
+## 0 = the headset's own choice, 1 = sharp, 2 = sharpest.
+var picture := 1
 var volume := 0.8
 var warmed_up := false
 var last_hand := 1
@@ -26,7 +32,7 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "volume", "warmed_up", "last_hand", "gain", "yaw",
+const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "picture", "volume", "warmed_up", "last_hand", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 

@@ -41,8 +41,7 @@ jobs:
           templates=~/.local/share/godot/export_templates/$GODOT_VERSION.stable
           mkdir -p "$templates"
           unzip -qj "Godot_v$GODOT_VERSION-stable_export_templates.tpz" -d "$templates" \
-            templates/version.txt templates/linux_release.arm64 \
-            templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe
+            templates/version.txt templates/linux_release.arm64
           rm Godot_v* SHA512-SUMS.txt
 
       - name: Test and build
@@ -62,22 +61,9 @@ jobs:
           path: build/release
           compression-level: 0
 
-  update-on-windows:
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release
-          path: release
-      - name: Let the real game update itself
-        run: python tests/windows_update.py release
-
   publish:
     if: github.ref_type == 'tag'
-    needs: [build, update-on-windows]
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write

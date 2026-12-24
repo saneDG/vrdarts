@@ -17,7 +17,6 @@ const RESTART_CODE := 42
 ## The only files an update may touch, whatever update.json says.
 const FILES := {
 	"steam-frame": ["frame-darts.arm64", "frame-darts.pck", "launch.sh", "vrpreferences.json"],
-	"windows": ["FrameDarts.exe", "FrameDarts.pck"],
 }
 const PROGRAMS := ["frame-darts.arm64", "launch.sh"]
 
@@ -44,9 +43,7 @@ func _ready() -> void:
 	_http.use_threads = true
 	_executable = OS.get_executable_path()
 	if platform == "" and OS.has_feature("template"):
-		if OS.has_feature("windows"):
-			platform = "windows"
-		elif OS.has_feature("linux") and OS.has_feature("arm64"):
+		if OS.has_feature("linux") and OS.has_feature("arm64"):
 			platform = "steam-frame"
 		folder = _executable.get_base_dir()
 	for a in OS.get_cmdline_user_args():

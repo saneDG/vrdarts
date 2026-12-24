@@ -9,6 +9,8 @@ signal recentre
 signal height_changed
 signal quit
 signal update
+signal hand_changed
+signal picture_changed
 signal hovered
 signal clicked
 
@@ -34,6 +36,7 @@ var _version: Label
 var _update: Button
 var _start: Button
 var _finish_row: Control
+var _hand_row: Control
 
 
 func _ready() -> void:
@@ -84,14 +87,19 @@ func _ready() -> void:
 	left.add_child(modes)
 	_choices(modes, MatchRules.MODES, MatchRules.MODES.find(Settings.mode), func(i: int) -> void:
 		Settings.mode = MatchRules.MODES[i]
-		_sync(), 100)
+		_sync(), 92)
 	_blurb = _label("", 32, DIM)
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_blurb.custom_minimum_size.y = 42
 	left.add_child(_blurb)
-	left.add_child(_label("501 and 301", 34, DIM))
 	_finish_row = _row(left, "Finish on", ["A double", "Anything"], 0 if Settings.double_out else 1,
 			func(i: int) -> void: Settings.double_out = i == 0)
+	left.add_child(_label("Your darts", 34, DIM))
+	_hand_row = _row(left, "Throw with", ["Left hand", "Right hand"], Settings.last_hand, func(i: int) -> void:
+		Settings.last_hand = i
+		hand_changed.emit())
+	_row(left, "Next dart", ["From other hand", "Automatic"], 0 if Settings.pick_up else 1,
+			func(i: int) -> void: Settings.pick_up = i == 0)
 	var hint := _label("Point a controller at a button and pull the trigger.\nYour other hand shows how the dart sits.", 32, DIM)
 	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
 	left.add_child(hint)
@@ -112,6 +120,9 @@ func _ready() -> void:
 	_row(right, "Board", ["Auto", "1.73 m", "Eye level"], Settings.board_height, func(i: int) -> void:
 		Settings.board_height = i
 		height_changed.emit())
+	_row(right, "Picture", ["Normal", "Sharp", "Sharpest"], Settings.picture, func(i: int) -> void:
+		Settings.picture = i
+		picture_changed.emit())
 	_row(right, "Volume", ["Off", "Low", "Mid", "Full"], _volume_step(), func(i: int) -> void:
 		Settings.volume = [0.0, 0.25, 0.5, 0.8][i]
 		Settings.apply_volume())
@@ -139,6 +150,7 @@ func _ready() -> void:
 ## headline: shown at the top, such as who won. can_resume: a match is still running.
 func open(headline: String, can_resume: bool, again: bool) -> void:
 	_title.text = headline
+	(_hand_row.find_children("*", "Button", true, false)[Settings.last_hand] as Button).button_pressed = true
 	_resume.visible = can_resume
 	_start.text = "Play again" if again else ("Start new game" if can_resume else "Start game")
 
@@ -225,7 +237,7 @@ func _row(parent: Control, text: String, names: Array, current: int, action: Cal
 	row.add_theme_constant_override("separation", 10)
 	row.size_flags_horizontal = SIZE_EXPAND_FILL
 	var l := _label(text, 34, INK)
-	l.custom_minimum_size.x = 120
+	l.custom_minimum_size.x = 140
 	row.add_child(l)
 	_choices(row, names, current, action)
 	parent.add_child(row)

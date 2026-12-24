@@ -20,11 +20,9 @@ func setup(content: Control, pixels: Vector2i, metres: Vector2) -> void:
 	var quad := QuadMesh.new()
 	quad.size = metres
 	mesh = quad
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = view.get_texture()
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/panel.gdshader")
+	mat.set_shader_parameter("picture", view.get_texture())
 	material_override = mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -76,6 +76,7 @@ func _run() -> void:
 	settings.reset_calibration()
 	settings.assist = 1
 	settings.warmed_up = false
+	settings.pick_up = false # The first part throws darts that come by themselves.
 	settings.board_height = 0
 	settings.last_hand = 1
 	settings.volume = 0.0
@@ -184,5 +185,71 @@ func _run() -> void:
 	trackers[0].set_input(&"stick_click", true)
 	await frames(3)
 	check(absf(rig.head().x) < 0.01 and absf(main.bull().y - 1.15) < 0.01, "recentring seated puts the bull at eye level")
+	rig.camera.position.y = 1.66
+	rig.recentre()
+	await _pick_up()
 	print("%d failed" % failed)
 	quit(1 if failed else 0)
+
+
+func shown() -> int:
+	var n := 0
+	for d: Dart in main.bunch:
+		n += int(d.visible)
+	return n
+
+
+## Darts wait in the other hand and are taken with the throwing hand.
+func _pick_up() -> void:
+	settings.pick_up = true
+	settings.assist = 1
+	for h in 2:
+		trackers[h].set_input(&"trigger", 0.0)
+	var other := Vector3(-0.15, 1.3, 1.95)
+	pose(0, other)
+	pose(1, Vector3(0.25, 1.4, 1.95))
+	main.hand = 1
+	main.open_menu()
+	await frames(3)
+	main.start_match()
+	await frames(10)
+	check(main.held == null and shown() == 3, "three darts wait in the other hand")
+	check(main.bunch[0].global_position.distance_to(other) < 0.05, "and stay with it")
+	pose(0, other + Vector3(0, 0.2, 0))
+	await frames(3)
+	check(main.bunch[1].global_position.distance_to(other + Vector3(0, 0.2, 0)) < 0.05, "and follow it")
+	pose(0, other)
+	trackers[1].set_input(&"trigger", 1.0)
+	await frames(4)
+	check(main.held == null, "squeezing far away takes nothing")
+	trackers[1].set_input(&"trigger", 0.0)
+	await frames(4)
+	trackers[0].set_input(&"trigger", 1.0)
+	await frames(4)
+	trackers[0].set_input(&"trigger", 0.0)
+	await frames(4)
+	check(main.hand == 1 and shown() == 3, "squeezing the hand with the darts does nothing")
+	for n in 3:
+		await until(func() -> bool: return main.flying == null)
+		var before: int = main.rules.s.players[0].darts
+		pose(1, other + Vector3(0.06, 0.02, 0))
+		await frames(4)
+		trackers[1].set_input(&"trigger", 1.0)
+		await frames(4)
+		check(main.held != null and shown() == 2 - n, "dart %d is taken" % (n + 1))
+		await throw_dart(1, 0.03)
+		check(main.held == null and main.rules.s.players[0].darts == before + 1 and main.stuck[-1].surface == "board", "and thrown")
+	check(shown() == 0, "the other hand is empty after three")
+	check(await until(func() -> bool: return shown() == 3), "and full again for the next visit")
+	# A click takes a dart too. It then waits in the hand.
+	pose(1, other + Vector3(0.06, 0.02, 0))
+	trackers[1].set_input(&"trigger", 1.0)
+	await frames(3)
+	trackers[1].set_input(&"trigger", 0.0)
+	await frames(5)
+	check(main.held != null and shown() == 2, "a quick click takes a dart as well")
+	main.undo()
+	await frames(5)
+	check(main.held == null and shown() == 1 and main.stuck.size() == 2, "undo puts the dart back")
+	trackers[0].invalidate_pose(&"aim")
+	check(await until(func() -> bool: return main.held != null, 300), "without the other hand, darts come by themselves")

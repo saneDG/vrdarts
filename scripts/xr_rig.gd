@@ -13,6 +13,7 @@ signal session_ready
 const STAND_Z := 2.26 ## Where the head goes: a little over the line, as when leaning in to throw.
 const PRESS := 0.55
 const HOLD_OFFSET := Vector3(0.0, 0.010, -0.035)
+const PICTURE: Array[float] = [0.0, 2160.0, 2700.0] ## Pixels across, per eye.
 const MOVE_SPEED := 0.7
 
 
@@ -25,6 +26,7 @@ class Hand:
 	var down := false
 	var peak := 0.0
 	var tracked := false
+	var lost_for := 100.0
 	var last := Vector3.INF
 
 
@@ -37,15 +39,20 @@ var hands: Array[Hand] = [Hand.new(), Hand.new()]
 ## Tests set this to stand in for a headset.
 var start_override := Callable()
 
-## The hand that shows only its dart, or -1. A controller in the same place would hide the dart.
-var dart_hand := -1
+## Hands that show only their darts. A controller in the same place would hide them.
+var bare: Array[bool] = [false, false]
 ## How the dart sits in the hand, in degrees. Main copies these from the settings.
 var dart_up := 0
 var dart_out := 0
 
 var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
-var _lost_for := 0.0
+var _picture := 0
+var _scale := 1.0
+var _settle := 5.0
+var _frames := 0
+var _since := 0.0
+var _slow := 0
 var _api: OpenXRAPIExtension
 var _placed := false
 var _place_wait := 0.0
@@ -120,6 +127,7 @@ func _on_session_begun() -> void:
 			best = r
 	if best > rate:
 		xr.display_refresh_rate = best
+	set_picture(_picture)
 	print("OpenXR refresh rate: %s Hz, chosen from %s" % [best, xr.get_available_display_refresh_rates()])
 
 
@@ -223,24 +231,69 @@ func tick(delta: float) -> void:
 			recentre()
 			session_ready.emit()
 	for i in 2:
-		_tick_hand(i, now)
-	_lost_for = 0.0 if hands[0].tracked or hands[1].tracked else _lost_for + delta
+		_tick_hand(i, now, delta)
+	_watch_speed(now, delta)
 	_move(delta)
+
+
+## How sharply to draw: 0 is what the headset suggests, which on the Steam Frame is well below its
+## screens. 1 matches the screens, and 2 also makes up for the lens, which enlarges the middle.
+func set_picture(level: int) -> void:
+	_picture = level
+	if flat or xr == null or not xr.is_initialized():
+		return
+	var suggested := xr.get_render_target_size().x / xr.render_target_size_multiplier
+	if suggested < 1.0:
+		return
+	_scale = clampf(PICTURE[level] / suggested, 1.0, 2.0)
+	_apply_scale()
+
+
+func _apply_scale() -> void:
+	xr.render_target_size_multiplier = _scale
+	_settle = 5.0
+	_slow = 0
+	_frames = 0
+	print("Picture: %s pixels per eye" % xr.get_render_target_size())
+
+
+## A smooth picture matters more than a sharp one. When frames keep arriving late, this draws a
+## little less sharply.
+func _watch_speed(now: float, delta: float) -> void:
+	if xr == null or _scale <= 1.0 or not focused:
+		_frames = 0
+		return
+	_settle -= delta
+	if _settle > 0.0:
+		return
+	if _frames == 0:
+		_since = now
+	_frames += 1
+	if now - _since < 2.0:
+		return
+	var rate := (_frames - 1) / (now - _since)
+	_frames = 0
+	_slow = _slow + 1 if xr.display_refresh_rate > 1.0 and rate < xr.display_refresh_rate * 0.88 else 0
+	if _slow >= 2:
+		_scale = maxf(_scale * 0.87, 1.0)
+		print("Only %.0f frames a second, so drawing less sharply." % rate)
+		_apply_scale()
 
 
 ## True when no controller has been tracked for a while.
 func hands_lost() -> bool:
-	return not flat and _lost_for > 2.0
+	return not flat and _clock > 2.0 and hands[0].lost_for > 2.0 and hands[1].lost_for > 2.0
 
 
-func _tick_hand(i: int, now: float) -> void:
+func _tick_hand(i: int, now: float, delta: float) -> void:
 	var h := hands[i]
 	var was := h.tracked
 	h.tracked = h.aim.get_is_active() and h.aim.get_has_tracking_data()
 	var has_model := not _models.is_empty() and _models[i].get_child_count() > 0
-	h.stand_in.visible = h.tracked and not has_model and i != dart_hand
+	h.lost_for = 0.0 if h.tracked else h.lost_for + delta
+	h.stand_in.visible = h.tracked and not has_model and not bare[i]
 	if not _models.is_empty():
-		_models[i].visible = i != dart_hand
+		_models[i].visible = not bare[i]
 	if not h.tracked:
 		h.samples.clear()
 		if was:

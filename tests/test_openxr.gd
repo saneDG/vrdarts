@@ -30,7 +30,7 @@ func _run() -> void:
 	# Draw tiny pictures, so a computer without a graphics card keeps up.
 	rig.xr.render_target_size_multiplier = 0.1
 	var end := Time.get_ticks_msec() + 60000
-	while Time.get_ticks_msec() < end and not (main.held != null and rig.hands[0].tracked and rig.hands[1].tracked):
+	while Time.get_ticks_msec() < end and not (main.waiting() > 0 and rig.hands[0].tracked and rig.hands[1].tracked):
 		await process_frame
 	# The clock must count in the right unit, or thrown darts get the wrong speed.
 	var ticks := Time.get_ticks_usec()
@@ -47,9 +47,12 @@ func _run() -> void:
 		# Simulated controllers hold still, and only movement is recorded, so look for the first pose.
 		check(rig.hands[i].last != Vector3.INF, id + " hand's positions reach the throw")
 		check(tracker != null and tracker.get_input(&"trigger") != null, id + " trigger is bound")
-	check(main.held != null and main.held.visible, "the dart is in the hand")
-	if main.held != null:
-		check(main.held.global_position.distance_to(rig.hold(main.hand).origin) < 0.05, "and follows it")
+	check(main.bunch[0].visible, "the darts are in the other hand")
+	check(main.bunch[0].global_position.distance_to(rig.hold(1 - main.hand).origin) < 0.05, "and follow it")
+	main._take()
+	for i in 3:
+		await process_frame
+	check(main.held.visible and main.held.global_position.distance_to(rig.hold(main.hand).origin) < 0.05, "a dart follows the throwing hand")
 	main.toggle_menu()
 	for i in 3:
 		await process_frame

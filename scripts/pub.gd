@@ -34,15 +34,14 @@ static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	return m
 
 
-static func textured(tex: String, tile: float, rough: float, tint := Color.WHITE) -> StandardMaterial3D:
-	var m := material(tint, rough)
-	m.albedo_texture = load("res://assets/textures/%s.png" % tex)
-	m.normal_enabled = true
-	m.normal_texture = load("res://assets/textures/%s_n.png" % tex)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / tile
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+static func textured(tex: String, tile: float, rough: float, tint := Color.WHITE) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/room.gdshader")
+	m.set_shader_parameter("albedo_map", load("res://assets/textures/%s.png" % tex))
+	m.set_shader_parameter("normal_map", load("res://assets/textures/%s_n.png" % tex))
+	m.set_shader_parameter("tile", tile)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("tint", tint)
 	return m
 
 

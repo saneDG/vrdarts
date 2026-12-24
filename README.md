@@ -1,11 +1,11 @@
 # Frame Darts
 
-Solo VR darts for Steam Frame and PC VR. You throw, the game keeps score.
+Solo VR darts for the Steam Frame, running on the headset itself. You throw, the game keeps score.
 Made with Godot 4.7.2 and OpenXR.
 
 ![The board from the line](docs/throwing.jpg)
 
-## Play on the Steam Frame (no PC needed)
+## Play
 
 1. On the headset, turn on **Settings > System > Developer Mode**.
 2. Switch to Desktop Mode and download
@@ -17,27 +17,19 @@ If the installer can't reach Steam, use Valve's SteamOS Devkit Client from your 
 headset, choose **Title Upload**, pick the extracted folder, set the start command to `./launch.sh`
 and the runtime to Steam Linux Runtime ARM64.
 
-## Play from a PC
-
-1. Download and extract
-   [frame-darts-windows.zip](https://github.com/saneDG/vrdarts/releases/latest/download/frame-darts-windows.zip).
-2. Connect the headset to the PC so SteamVR is running.
-3. Run `FrameDarts.exe`. Windows may warn about an unknown publisher, because the build isn't signed.
-
-If it opens as a flat window, SteamVR isn't the active OpenXR runtime. Set it in SteamVR under
-**Settings > OpenXR**, then start the game again.
-
 ## Controls
 
 | | Steam Frame, right | Steam Frame, left | Other controllers |
 | --- | --- | --- | --- |
-| Throw | Hold trigger or grip, let go | Same | Same |
+| Take a dart | Hold trigger or grip at your other hand | Same | Same |
+| Throw | Throw and let go | Same | Same |
 | Undo a dart | A or X | D-pad down or left | Lower face button |
 | Menu | B, Y or Menu | D-pad up, right or View | Upper face button |
 | Back to the line | Press the stick | Press the stick | Press the stick |
 | Step around | Stick | Stick | Stick |
 
-The dart goes to whichever hand squeezes. Without a headset the game runs in a window: click to
+Your other hand holds the darts for the visit; it needs no button. Choose the throwing hand in the menu, or
+have each dart appear by itself with **Next dart: Automatic**. Without a headset the game runs in a window: click to
 throw, `U` to undo, `Esc` for the menu.
 
 ## Games
@@ -55,6 +47,8 @@ end on a double or on anything.
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
 - **Flight** sets how fast the dart travels and how high it arcs. **Dart up or down** and **Dart in or out**
   turn the dart in your hand. None of these changes where you hit, so there's no need to tune again.
+- **Picture** draws at the resolution of the headset's screens or above. If frames arrive late, the game
+  lowers it by itself.
 - **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
 
 ## Updates

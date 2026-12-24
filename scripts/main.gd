@@ -6,6 +6,8 @@ enum {MENU, THROW, WAIT, WARM_UP}
 const FLIGHTS := Color(0.85, 0.10, 0.08)
 const WARM_UP_DARTS := 5
 const HELP := "Hold the trigger, throw,\nand let go."
+const HELP_PICK := "Your other hand holds the darts.\nReach over, hold the trigger to take one,\nthen throw and let go."
+const REACH := 0.18 ## How near the darts the throwing hand has to be, in metres.
 
 var pub := Pub.new()
 var rig := XrRig.new()
@@ -23,6 +25,9 @@ var state := MENU
 var hand := 1
 var armed := false
 var held: Dart
+var bunch: Array[Dart] = [] ## Darts waiting in the other hand.
+var near_bunch := false
+var idle := 0.0
 var preview: Dart ## Shown in the free hand while the menu is open.
 var flying: Dart
 var stuck: Array[Dart] = []
@@ -42,6 +47,7 @@ func _ready() -> void:
 	add_child(pub)
 	add_child(rig)
 	rig.start()
+	rig.set_picture(Settings.picture)
 	rig.connect_buttons()
 	hand = Settings.last_hand
 	ui_hand = hand
@@ -58,6 +64,8 @@ func _ready() -> void:
 	menu.warm_up.connect(start_warm_up)
 	menu.recentre.connect(func() -> void: rig.recentre())
 	menu.height_changed.connect(set_board_height)
+	menu.hand_changed.connect(func() -> void: hand = Settings.last_hand)
+	menu.picture_changed.connect(func() -> void: rig.set_picture(Settings.picture))
 	menu.quit.connect(func() -> void:
 		Settings.save()
 		get_tree().quit())
@@ -84,7 +92,7 @@ func _begin() -> void:
 
 func _build_panels() -> void:
 	add_child(menu_panel)
-	menu_panel.setup(menu, Vector2i(1500, 1000), Vector2(1.5, 1.0))
+	menu_panel.setup(menu, Vector2i(1500, 1100), Vector2(1.5, 1.1))
 	menu_panel.visible = false
 	pub.board.add_child(score_panel)
 	score_panel.setup(score, Vector2i(int(ScoreUi.W), int(ScoreUi.H)), Vector2(0.95, 1.15))
@@ -97,6 +105,12 @@ func _build_panels() -> void:
 	cursor.visible = false
 	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
 	banner.text = ""
+	for i in WARM_UP_DARTS:
+		var d := Dart.new()
+		d.build(FLIGHTS)
+		d.visible = false
+		add_child(d)
+		bunch.append(d)
 	preview = Dart.new()
 	preview.build(FLIGHTS)
 	preview.visible = false
@@ -112,17 +126,17 @@ func _build_panels() -> void:
 	pub.board.add_child(card)
 	Pub.add_mesh(card, Pub.box(Vector3(0.72, 0.86, 0.03)), pub.textured("panel", 0.85, 0.45), Vector3(0, 0, -0.022))
 	Pub.add_mesh(card, Pub.box(Vector3(0.66, 0.80, 0.004)), Pub.material(Color(0.03, 0.038, 0.04), 0.9), Vector3(0, 0, -0.004))
-	var lines: Array = [["Throw", "Hold trigger, let go"], ["Undo a dart", "A  or  D-pad down"],
+	var lines: Array = [["Take a dart", "Trigger at other hand"], ["Throw", "Let the trigger go"], ["Undo a dart", "A  or  D-pad down"],
 		["Menu", "B  or  D-pad up"], ["Back to the line", "Press a stick"]]
 	if rig.flat:
 		lines = [["Throw", "Click where to aim"], ["Undo a dart", "U"], ["Menu", "Esc"]]
 	for i in lines.size():
-		var y := 0.31 - i * 0.185
+		var y := 0.345 - i * 0.15
 		var a := _wall_text(card, 78, Vector3(-0.29, y, 0.004))
 		a.text = lines[i][0]
 		a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		a.modulate = MenuUi.DIM
-		var b := _wall_text(card, 92, Vector3(-0.29, y - 0.066, 0.004))
+		var b := _wall_text(card, 92, Vector3(-0.29, y - 0.061, 0.004))
 		b.text = lines[i][1]
 		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
@@ -168,9 +182,10 @@ func bull() -> Vector3:
 
 func _process(delta: float) -> void:
 	if menu_panel.visible:
-		rig.dart_hand = 1 - ui_hand
+		rig.bare = [ui_hand == 1, ui_hand == 0]
 	else:
-		rig.dart_hand = -1 if state == MENU else hand
+		rig.bare[hand] = held != null
+		rig.bare[1 - hand] = waiting() > 0 and picking()
 	rig.dart_up = Settings.dart_up
 	rig.dart_out = Settings.dart_out
 	rig.tick(delta)
@@ -180,6 +195,7 @@ func _process(delta: float) -> void:
 		preview.visible = not rig.flat and rig.hands[1 - ui_hand].tracked
 		if preview.visible:
 			preview.global_transform = rig.hold(1 - ui_hand)
+	_tick_bunch(delta)
 	if held != null:
 		held.global_transform = rig.hold(hand)
 		held.visible = rig.flat or rig.hands[hand].tracked
@@ -197,6 +213,64 @@ func _process(delta: float) -> void:
 			step.call()
 
 
+## True when darts are taken from the other hand. Without that hand they come by themselves.
+func picking() -> bool:
+	return Settings.pick_up and not rig.flat and rig.hands[1 - hand].lost_for < 1.0
+
+
+## How many darts are still in the other hand.
+func waiting() -> int:
+	var n := 0
+	if state == THROW:
+		n = rules.darts_left()
+	elif state == WARM_UP:
+		n = WARM_UP_DARTS - warm.size()
+	return maxi(n - int(held != null) - int(flying != null), 0)
+
+
+func _tick_bunch(delta: float) -> void:
+	var count := waiting() if picking() and not menu_panel.visible else 0
+	var at := rig.hold(1 - hand)
+	var was_near := near_bunch
+	near_bunch = count > 0 and held == null and rig.hands[hand].tracked \
+			and rig.hold(hand).origin.distance_to(at.origin) < REACH
+	if near_bunch and not was_near:
+		rig.pulse(hand, 0.2, 0.012)
+	for i in bunch.size():
+		var d := bunch[i]
+		d.visible = i < count and rig.hands[1 - hand].tracked
+		if d.visible:
+			# A loose fan. The next dart to go stands out while the throwing hand is near.
+			var side := i - (count - 1) * 0.5
+			var place := Transform3D(Basis(Vector3.UP, -side * 0.10) * Basis(Vector3.BACK, i * 0.7),
+					Vector3(side * 0.013, 0.006 * (i % 2), 0.0))
+			if near_bunch and i == count - 1:
+				place = place.translated_local(Vector3(0, 0.012, -0.025))
+			d.global_transform = at * place
+	# A squeeze that began just before the hands met counts too.
+	if near_bunch and rig.hands[hand].down:
+		_take()
+	idle = idle + delta if count > 0 and held == null and state == THROW and not Settings.knows_pick_up else 0.0
+	if idle > 3.0:
+		idle = -20.0
+		say(HELP_PICK, 12.0)
+	if held == null and flying == null and not picking() and not next_step.is_valid():
+		ready_dart()
+
+
+func _take() -> void:
+	held = _new_dart()
+	held.global_transform = rig.hold(hand)
+	near_bunch = false
+	armed = true
+	if state == THROW:
+		Settings.knows_pick_up = true
+		if banner.text == HELP_PICK:
+			_banner_time = minf(_banner_time, 0.3)
+	rig.pulse(hand, 0.5, 0.025)
+	play("grab", rig.hold(hand).origin)
+
+
 func after(seconds: float, step: Callable) -> void:
 	timer = seconds
 	next_step = step
@@ -206,7 +280,7 @@ func say(text: String, seconds := 1.6, color := MenuUi.INK) -> void:
 	banner.text = text
 	banner.modulate = color
 	banner.font_size = 150 if text.length() < 14 and not "\n" in text else 96
-	banner.position.y = 0.53 if not "\n" in text else 0.68
+	banner.position.y = 0.53 + 0.055 * text.count("\n")
 	banner.set_meta("time", seconds)
 	_banner_time = seconds
 
@@ -328,7 +402,7 @@ func begin_visit() -> void:
 
 
 func ready_dart() -> void:
-	if held != null or menu_panel.visible or not (state == THROW or state == WARM_UP):
+	if held != null or menu_panel.visible or picking() or not (state == THROW or state == WARM_UP):
 		return
 	held = _new_dart()
 	held.global_transform = rig.hold(hand)
@@ -358,6 +432,17 @@ func _on_pinched(h: int) -> void:
 			_point_at_menu()
 		menu_panel.click(true)
 		return
+	if picking():
+		if h == hand:
+			armed = held != null # Taking a dart from the other hand happens in _tick_bunch.
+			if armed:
+				rig.pulse(h, 0.25, 0.015)
+		elif state == WARM_UP and warm.is_empty() and held == null and flying == null:
+			# Before the first throw, squeezing the hand with the darts makes it the throwing hand.
+			hand = h
+			ui_hand = h
+			Settings.last_hand = h
+		return
 	if held == null:
 		return
 	# Whichever hand squeezes gets the dart, so left-handers need no setting.
@@ -373,7 +458,7 @@ func _on_released(h: int) -> void:
 		if h == ui_hand:
 			menu_panel.click(false)
 		return
-	if not armed or h != hand or held == null:
+	if not armed or h != hand or held == null or flying != null:
 		return
 	armed = false
 	if rig.flat:
@@ -436,6 +521,9 @@ func _on_landed(d: Dart) -> void:
 		after(0.18, ready_dart)
 		return
 	state = WAIT
+	if held != null: # Taken early, but the visit is over.
+		held.queue_free()
+		held = null
 	match result.event:
 		"match":
 			after(3.2, _match_over)
@@ -536,7 +624,7 @@ func start_warm_up() -> void:
 	if menu_panel.visible:
 		close_menu()
 	set_board_height()
-	say("Throw five at the bull.\n" + HELP, 9999.0)
+	say("Throw five at the bull.\n" + (HELP_PICK if Settings.pick_up and not rig.flat else HELP), 9999.0)
 	ready_dart()
 	_refresh_score()
 
