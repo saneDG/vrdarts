@@ -74,7 +74,7 @@ func _run() -> void:
 	settings = root.get_node("Settings")
 	settings.persist = false
 	settings.reset_calibration()
-	settings.assist = 1
+	settings.aiming = 1
 	settings.warmed_up = false
 	settings.pick_up = false # The first part throws darts that come by themselves.
 	settings.board_height = 0
@@ -133,7 +133,7 @@ func _run() -> void:
 	# Changing the flight, or how the dart sits, must not need new tuning.
 	for combo: Array in [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 2, 0], [2, 1, 40]]:
 		var assist: int = combo[0]
-		settings.assist = assist
+		settings.aiming = assist
 		settings.flight = combo[1]
 		settings.dart_up = combo[2]
 		settings.dart_out = combo[2] / 2
@@ -187,9 +187,71 @@ func _run() -> void:
 	check(absf(rig.head().x) < 0.01 and absf(main.bull().y - 1.15) < 0.01, "recentring seated puts the bull at eye level")
 	rig.camera.position.y = 1.66
 	rig.recentre()
+	await _fun()
 	await _pick_up()
 	print("%d failed" % failed)
 	quit(1 if failed else 0)
+
+
+## Fun aiming: point at a bed, swing wildly, and the dart still goes there.
+func _fun() -> void:
+	settings.pick_up = false
+	settings.aiming = 3
+	settings.dart_up = 0
+	settings.dart_out = 0
+	main.open_menu()
+	await frames(3)
+	main.start_match()
+	var good := 0
+	var beds: Array[Vector2i] = [Vector2i(20, 3), Vector2i(19, 3), Vector2i(25, 2), Vector2i(6, 2), Vector2i(11, 3)]
+	var far := 0.0
+	for n in 30:
+		await until(func() -> bool: return main.held != null)
+		var bed := beds[n % 5]
+		var goal: Vector3 = main.bull() + Vector3(BoardMath.target_point(bed).x, BoardMath.target_point(bed).y, 0)
+		var at := Vector3(0.15, 1.45, 1.95)
+		trackers[1].set_input(&"trigger", 1.0)
+		for i in 50: # Point at the bed with a trembling hand.
+			var p := at + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.0006
+			var turn := Basis.looking_at(goal - p) * Basis.from_euler(Vector3(randfn(0, 0.004), randfn(0, 0.004), 0))
+			aim_pose(1, p, turn)
+			await process_frame
+		if n == 0:
+			check(main.aimer.locked and main.aimer.target.distance_to(BoardMath.target_point(bed)) < 0.01, "marker locks where the dart points")
+		# Pull back while the dart tips up, stop for a moment, and throw in a rough direction.
+		var from := at
+		var tip := 0.0
+		for i in 18:
+			tip += randf_range(0.02, 0.05)
+			from += Vector3(0, 0.003, 0.009)
+			aim_pose(1, from, Basis(Vector3.RIGHT, tip))
+			await process_frame
+		for i in 8:
+			aim_pose(1, from, Basis(Vector3.RIGHT, tip))
+			await process_frame
+		var way := Vector3(randfn(0, 0.12), randfn(0.1, 0.12), -1).normalized()
+		var t := -0.12
+		var top := randf_range(2.0, 4.5)
+		while t < 0.12:
+			from += way * top * exp(-pow(t / 0.05, 2.0)) / RATE
+			aim_pose(1, from, Basis(Vector3.RIGHT, tip - (t + 0.12) * 4.0))
+			trackers[1].set_input(&"trigger", clampf(1.0 - (t - 0.02) / 0.04, 0.0, 1.0))
+			await process_frame
+			t += 1.0 / RATE
+		trackers[1].set_input(&"trigger", 0.0)
+		await until(func() -> bool: return main.held == null and main.flying == null, 300)
+		var d: Dart = main.stuck[-1]
+		far = maxf(far, d.hit.distance_to(BoardMath.target_point(bed)))
+		good += int(d.bed == bed)
+	print("      fun: %d of 30 in the very bed aimed at, worst %.0f mm off" % [good, far * 1000])
+	check(good >= 15 and far < 0.03, "wild throws still go to the marker")
+
+
+func aim_pose(h: int, at: Vector3, turn: Basis) -> void:
+	var world := Transform3D(turn, at - turn * XrRig.HOLD_OFFSET)
+	var local := rig.global_transform.affine_inverse() * world
+	for id: StringName in [&"aim", &"grip"]:
+		trackers[h].set_pose(id, local, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 
 
 func shown() -> int:
@@ -202,7 +264,7 @@ func shown() -> int:
 ## Darts wait in the other hand and are taken with the throwing hand.
 func _pick_up() -> void:
 	settings.pick_up = true
-	settings.assist = 1
+	settings.aiming = 1
 	for h in 2:
 		trackers[h].set_input(&"trigger", 0.0)
 	var other := Vector3(-0.15, 1.3, 1.95)

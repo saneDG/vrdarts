@@ -114,8 +114,8 @@ func _ready() -> void:
 	right.add_theme_constant_override("separation", 12)
 	body.add_child(right)
 	right.add_child(_label("Your throw", 34, DIM))
-	_row(right, "Aim assist", ["Off", "Light", "Strong"], Settings.assist,
-			func(i: int) -> void: Settings.assist = i)
+	_row(right, "Aiming", ["Real", "Light", "Strong", "Fun"], Settings.aiming,
+			func(i: int) -> void: Settings.aiming = i)
 	_row(right, "Flight", ["Flat", "Medium", "High arc"], Settings.flight,
 			func(i: int) -> void: Settings.flight = i)
 	_stepper(right, "Dart up or down", "dart_up", 90)

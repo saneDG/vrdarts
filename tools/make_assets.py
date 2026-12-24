@@ -83,6 +83,65 @@ def sisal():
     save("sisal.png", np.clip((n - 0.5) * 1.7 + 0.5, 0, 1) * 255)
 
 
+def sky():
+    """A night sky to wrap around the world: soft stars, a moon and an aurora."""
+    w, h = 4096, 2048
+    r = np.random.default_rng(12)
+    v = np.linspace(0, 1, h, dtype=np.float32)[:, None]  # 0 is straight up, 0.5 the horizon
+    up = np.clip(1 - v / 0.5, 0, 1)
+    img = (np.array([0.10, 0.045, 0.20], np.float32) * (1 - up[..., None]) ** 2.2 * 1.6
+           + np.array([0.012, 0.018, 0.07], np.float32))
+    img = np.repeat(img, w, 1)
+    u = np.arange(w, dtype=np.float32) / w
+    # Curtains of light: a wavy lower edge that fades upwards, with fine vertical rays.
+    for k, (base, tint, amp) in enumerate([(0.33, (0.08, 0.75, 0.45), 1.0), (0.27, (0.12, 0.45, 0.80), 0.7),
+                                           (0.36, (0.60, 0.20, 0.75), 0.55)]):
+        wave = base + 0.045 * np.sin(2 * np.pi * (2 * u + 0.2 * k)) + 0.022 * np.sin(2 * np.pi * (5 * u + 0.37 * k))
+        d = wave[None, :] - v  # above the edge is positive
+        curtain = np.where(d > 0, np.exp(-d / 0.085), np.exp(d / 0.006))
+        ray = r.standard_normal(w).astype(np.float32)
+        rays = sum(np.fft.irfft(np.fft.rfft(ray) * np.exp(-(np.arange(w // 2 + 1) / f) ** 2), w) for f in (60, 160))
+        rays = (rays - rays.min()) / (rays.max() - rays.min())
+        reach = 0.5 + 0.5 * np.sin(2 * np.pi * (u + 0.13 + 0.31 * k))
+        img += (curtain * (0.25 + 0.75 * rays[None, :]) * reach[None, :] * amp * 0.36)[..., None] * np.array(tint, np.float32)
+    # Stars are round spots of a few pixels. Single bright pixels would sparkle as the head moves.
+    stars = np.zeros((h, w, 3), np.float32)
+    for _ in range(2600):
+        y = np.arccos(r.uniform(-0.05, 1)) / np.pi
+        x = r.uniform()
+        size = r.uniform(1.1, 1.9) * (1 + (r.uniform() > 0.96) * 0.9)
+        glow = r.uniform(0.15, 1) ** 2.2
+        stretch = 1 / max(np.sin(np.pi * y), 0.12)
+        cx, cy = int(x * w), int(y * h)
+        rx, ry = int(4 * size * stretch) + 1, int(4 * size) + 1
+        xs = np.arange(cx - rx, cx + rx + 1)
+        ys = np.arange(max(cy - ry, 0), min(cy + ry + 1, h))
+        spot = np.exp(-(((xs - cx) / stretch) ** 2)[None, :] / (2 * size ** 2) - ((ys - cy) ** 2)[:, None] / (2 * size ** 2))
+        tint = np.array([[1, .92, .8], [.8, .88, 1], [1, 1, 1]][r.integers(3)], np.float32)
+        stars[np.ix_(ys, xs % w)] += (spot * glow)[..., None] * tint
+    img += stars * 0.9
+    # The moon, up and to the right of the board.
+    mx, my, size = 0.075, 0.262, 0.030
+    dy = v - my
+    dx = (u[None, :] - mx) * 2 * np.sin(np.pi * my)
+    d = np.sqrt(dx ** 2 + dy ** 2)
+    disc = np.clip((size - d) * h / 1.5, 0, 1)
+    spots = noise(512, 512, 9, 9, 31) * 0.6 + noise(512, 512, 3, 3, 33) * 0.4
+    face = cv2.resize(spots, (w, h))[..., None] * 0.35 + 0.72
+    img = img * (1 - disc[..., None]) + disc[..., None] * face * np.array([1.0, 0.95, 0.82], np.float32)
+    img += (np.exp(-np.clip(d - size, 0, None) / 0.03) * 0.30 * (1 - disc))[..., None] * np.array([0.75, 0.75, 1.0], np.float32)
+    # A little noise hides the steps between dark shades, which stand out in a headset.
+    img = np.clip(img, 0, 1) ** (1 / 1.6) * 255 + r.uniform(-0.8, 0.8, (h, w, 1))
+    cv2.imwrite(str(ROOT / "textures" / "sky.jpg"), np.clip(img[:, :, ::-1], 0, 255).astype(np.uint8), [1, 93])
+
+
+def glow():
+    """A soft round spot, for flames, sparks and shadows."""
+    y, x = np.mgrid[-1:1:128j, -1:1:128j]
+    a = np.clip(1 - np.sqrt(x * x + y * y), 0, 1) ** 2
+    cv2.imwrite(str(ROOT / "textures" / "glow.png"), np.dstack([np.full((128, 128, 3), 255), a * 255]).astype(np.uint8))
+
+
 RATE = 44100
 
 
@@ -177,9 +236,9 @@ def icon():
 
 
 if __name__ == "__main__":
-    planks("floor", 8, (52, 31, 19), (112, 70, 42), 1)
     planks("panel", 5, (38, 22, 14), (80, 46, 27), 20)
-    brick()
     sisal()
+    sky()
+    glow()
     sounds()
     icon()

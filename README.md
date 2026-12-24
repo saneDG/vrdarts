@@ -1,6 +1,7 @@
 # Frame Darts
 
-Solo VR darts for the Steam Frame, running on the headset itself. You throw, the game keeps score.
+Solo VR darts for the Steam Frame, in a tavern hall under the night sky. You throw, the regulars cheer, and the
+game keeps score.
 Made with Godot 4.7.2 and OpenXR.
 
 ![The board from the line](docs/throwing.jpg)
@@ -51,7 +52,9 @@ end on a double or on anything.
   itself. The menu shows what is really being drawn.
 - **Drawing** should stay on *Safe*. *Fast* and *Foveated* are experiments; foveation showed green flashes on a
   real Steam Frame.
-- **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
+- **Aiming** is on *Fun* at first: point the dart at the board and a ring shows where it will go. It turns green
+  when it has locked, and then you just throw. *Real*, *Light* and *Strong* go by the movement of your hand
+  instead, with none, a little or a lot of help.
 
 ## Updates
 
@@ -90,8 +93,12 @@ tools/build.sh 1.2.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `tools/make_assets.py` | Makes every texture and sound |
 | `scripts/updater.gd` | Updates from inside the game |
 | `scripts/split_pass.gd` | Needed for speed and foveation on the Steam Frame with Godot 4.7.2 |
+| `scripts/aimer.gd` | Fun aiming |
+| `scripts/crowd.gd`, `sparks.gd` | The regulars, sparks and fireworks |
+| `tools/import_kaykit.py` | Copies and slims the KayKit models |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.
 
-The font is Barlow Condensed, under the licence in `assets/fonts/OFL.txt`. Godot Engine is MIT licensed.
+The characters and props are from the KayKit packs by [Kay Lousberg](https://www.kaylousberg.com), CC0. The font is
+Barlow Condensed, under the licence in `assets/fonts/OFL.txt`. Godot Engine is MIT licensed.

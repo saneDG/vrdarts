@@ -3,8 +3,8 @@ extends Node
 
 const PATH := "user://settings.cfg"
 
-## 0 = off, 1 = light, 2 = strong.
-var assist := 1
+## 0 = off, 1 = light, 2 = strong, 3 = fun: darts go to the marker you aim (aimer.gd).
+var aiming := 3
 ## 0 = automatic (eye level when seated), 1 = regulation 1.73 m, 2 = always eye level.
 var board_height := 0
 ## Flight: 0 = flat, 1 = medium, 2 = high arc.
@@ -16,6 +16,7 @@ var dart_out := 0
 var pick_up := true
 ## Set once the player has taken a dart, so the hint stays away.
 var knows_pick_up := false
+var knows_aim := false
 ## 0 = normal, 1 = sharp, 2 = sharpest.
 var picture := 1
 ## XrRig.SAFE, FAST or FOVEATED.
@@ -34,7 +35,7 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "picture", "drawing", "volume", "warmed_up", "last_hand", "gain", "yaw",
+const KEYS := ["aiming", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "knows_aim", "picture", "drawing", "volume", "warmed_up", "last_hand", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 

@@ -81,7 +81,7 @@ func _run() -> void:
 	settings.persist = false
 	settings.volume = 0.0
 	settings.apply_volume()
-	settings.assist = 1
+	settings.aiming = 1
 	seed(3)
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)

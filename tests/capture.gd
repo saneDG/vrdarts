@@ -49,6 +49,8 @@ func _run() -> void:
 	main.held.visible = false
 	view(Vector3(0.22, 1.80, 0.42), main.bull(), 60)
 	await shot("close")
-	view(Vector3(2.5, 1.9, 0.5), Vector3(-0.6, 0.9, 4.2), 85)
+	view(Vector3(0, 1.75, 1.2), Vector3(0, 1.0, 7.0), 85)
 	await shot("room")
+	view(Vector3(0, 1.65, 3.6), Vector3(0, 1.9, 0), 95)
+	await shot("hall")
 	quit()

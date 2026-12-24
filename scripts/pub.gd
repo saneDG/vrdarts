@@ -4,18 +4,38 @@ extends Node3D
 ## under `board`, whose origin is the centre of the bull on the face of the board.
 
 const FONT_BOLD := preload("res://assets/fonts/barlow-condensed-latin-700-normal.woff2")
-const AMBER := Color(1.0, 0.72, 0.42)
+const AMBER := Color(1.0, 0.66, 0.36)
 
 var board := Node3D.new()
+var crowd := Crowd.new()
+
+var _packs := {}
+var _time := 0.0
+var _floating: Array[Node3D] = []
+var _flames: Array[Node3D] = []
+var _flame_mesh: Mesh
+var _flame_material: StandardMaterial3D
 
 
 func _ready() -> void:
 	_environment()
-	_room()
+	_hall()
 	_furniture()
+	_candles()
+	add_child(crowd)
 	add_child(board)
 	board.position.y = BoardMath.BULL_HEIGHT
 	_board()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _floating.size():
+		var c := _floating[i]
+		c.position.y = (c.get_meta("y") as float) + sin(_time * 0.7 + i * 1.9) * 0.05
+	for i in _flames.size():
+		var k := 1.0 + 0.10 * sin(_time * 9.0 + i * 2.3) + 0.06 * sin(_time * 23.0 + i)
+		_flames[i].scale = Vector3(1.0 / k, k, 1.0 / k)
 
 
 static func material(color: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
@@ -76,28 +96,30 @@ static func cylinder(r_top: float, r_bottom: float, h: float, sides := 32) -> Cy
 
 func _environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.01, 0.008, 0.006)
-	# A small warm sky that is only used for reflections on metal and varnish.
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.75, 0.55, 0.36)
-	sky_mat.sky_horizon_color = Color(0.20, 0.12, 0.07)
-	sky_mat.ground_horizon_color = Color(0.16, 0.09, 0.05)
-	sky_mat.ground_bottom_color = Color(0.03, 0.02, 0.015)
-	sky.sky_material = sky_mat
+	var panorama := PanoramaSkyMaterial.new()
+	panorama.panorama = load("res://assets/textures/sky.jpg")
+	sky.sky_material = panorama
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	# Cool moonlight everywhere, warm light from the flames.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.82, 0.66)
-	env.ambient_light_energy = 0.32
+	env.ambient_light_color = Color(0.62, 0.60, 1.0)
+	env.ambient_light_energy = 0.42
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
+	env.tonemap_white = 1.8
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-43, 153, 0)
+	moon.light_color = Color(0.70, 0.76, 1.0)
+	moon.light_energy = 0.30
+	moon.light_specular = 0.0
+	add_child(moon)
 
 
 func _light(pos: Vector3, color: Color, energy: float, reach: float) -> void:
@@ -106,83 +128,176 @@ func _light(pos: Vector3, color: Color, energy: float, reach: float) -> void:
 	l.light_color = color
 	l.light_energy = energy
 	l.omni_range = reach
-	l.omni_attenuation = 1.3
-	l.light_specular = 0.4
+	l.omni_attenuation = 1.2
+	l.light_specular = 0.0
 	add_child(l)
 
 
-func _room() -> void:
-	var brick := textured("brick", 1.15, 0.92, Color(0.46, 0.43, 0.44))
-	var wood := textured("panel", 0.85, 0.5)
-	var floor_mat := textured("floor", 1.3, 0.42)
-	var paint := material(Color(0.075, 0.15, 0.13), 0.85)
-	add_mesh(self, box(Vector3(6.4, 0.1, 6.4)), floor_mat, Vector3(0, -0.05, 2.4))
-	add_mesh(self, box(Vector3(6.4, 0.1, 6.4)), material(Color(0.05, 0.04, 0.035), 0.95), Vector3(0, 2.95, 2.4))
-	add_mesh(self, box(Vector3(6.4, 3, 0.1)), brick, Vector3(0, 1.45, -0.15))
-	add_mesh(self, box(Vector3(6.4, 3, 0.1)), paint, Vector3(0, 1.45, 5.55))
+## A KayKit model. All props of a pack share one small picture of colours, so they draw quickly.
+func _prop(id: String, pos: Vector3, turn := 0.0, size := 0.55, shadow := 0.0) -> Node3D:
+	var node: Node3D = (load("res://assets/kaykit/props/%s.glb" % id) as PackedScene).instantiate()
+	var pack := "halloween" if id in ["pumpkin_orange_jackolantern", "skull_candle"] else "dungeon"
+	if not _packs.has(pack):
+		var m := material(Color.WHITE, 1.0)
+		m.albedo_texture = load("res://assets/kaykit/%s.png" % pack)
+		m.metallic_specular = 0.15
+		_packs[pack] = m
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = _packs[pack]
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = pos
+	node.rotation.y = deg_to_rad(turn)
+	node.scale = Vector3.ONE * size
+	add_child(node)
+	if shadow > 0.0:
+		soft_shadow(self, Vector3(pos.x, 0.004, pos.z), shadow)
+	return node
+
+
+## A soft dark spot on the floor. It makes things stand on the ground without real shadows.
+static func soft_shadow(parent: Node3D, pos: Vector3, radius: float) -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * radius * 2.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = load("res://assets/textures/glow.png")
+	m.albedo_color = Color(0.02, 0.01, 0.05, 0.75)
+	m.render_priority = -1
+	add_mesh(parent, quad, m, pos, Vector3(-PI / 2, 0, 0))
+
+
+static func halo(color: Color, size: float) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = load("res://assets/textures/glow.png")
+	m.albedo_color = color
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.material_override = m
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+func _flame(pos: Vector3, size: float) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	var flame := MeshInstance3D.new()
+	if _flame_mesh == null:
+		_flame_mesh = Dart._lathe([[0.0, 0.0], [0.10, 0.17], [0.26, 0.24], [0.48, 0.20], [0.78, 0.08], [1.0, 0.0]], 10)
+		_flame_material = StandardMaterial3D.new()
+		_flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flame_material.albedo_color = Color(1.0, 0.78, 0.30)
+	flame.mesh = _flame_mesh
+	flame.material_override = _flame_material
+	flame.rotation.x = -PI / 2
+	flame.scale = Vector3.ONE * size
+	var holder := Node3D.new()
+	holder.add_child(flame)
+	root.add_child(holder)
+	_flames.append(holder)
+	var glow_node := halo(Color(1.0, 0.50, 0.16, 0.55), size * 5.5)
+	glow_node.position.y = size * 0.45
+	root.add_child(glow_node)
+	return root
+
+
+func _hall() -> void:
+	const S := 0.75 # The walls are four units wide and high. This makes them three metres.
+	for x in [-3.0, 0.0, 3.0]:
+		_prop("wall" if x == 0.0 else "wall_arched", Vector3(x, 0, -0.475), 0, S)
+		_prop("wall_arched" if x == 0.0 else "wall", Vector3(x, 0, 9.275), 180, S)
+		for z in [1.4, 4.4, 7.4]:
+			var tile := _prop("floor_wood_large", Vector3(x, -0.0385, z), 0, S)
+			tile.scale = Vector3(S, S, S * 1.0001)
+	for z in [1.4, 4.4, 7.4]:
+		var open: bool = z == 4.4
+		_prop("wall_archedwindow_open" if open else "wall", Vector3(-4.875, 0, z), 90, S)
+		_prop("wall_archedwindow_open" if open else "wall", Vector3(4.875, 0, z), -90, S)
+	for corner: Array in [[-4.5, 0.0, 45.0], [4.5, 0.0, -45.0], [-4.5, 8.8, 135.0], [4.5, 8.8, -135.0]]:
+		_prop("pillar", Vector3(corner[0], 0, corner[1]), corner[2], S)
+	_prop("banner_shield_blue", Vector3(-3.0, 0, -0.475), 0, S)
+	_prop("banner_shield_red", Vector3(3.0, 0, -0.475), 0, S)
 	for side: float in [-1.0, 1.0]:
-		add_mesh(self, box(Vector3(0.1, 3, 6.4)), paint, Vector3(side * 3.2, 1.45, 2.4))
-		add_mesh(self, box(Vector3(0.04, 1.05, 6.4)), wood, Vector3(side * 3.14, 0.525, 2.4))
-		add_mesh(self, box(Vector3(0.08, 0.05, 6.4)), wood, Vector3(side * 3.12, 1.07, 2.4))
-	for z: float in [0.6, 2.4, 4.2]:
-		add_mesh(self, box(Vector3(6.4, 0.16, 0.18)), wood, Vector3(0, 2.83, z))
-	# Mat and throw line. The far edge of the bar is 2.37 m from the face of the board.
-	add_mesh(self, box(Vector3(0.75, 0.006, 3.0)), material(Color(0.022, 0.024, 0.026), 0.95), Vector3(0, 0.003, 1.5))
-	add_mesh(self, box(Vector3(0.75, 0.012, 0.038)), glow(Color(1.0, 0.62, 0.22), 1.2),
+		_prop("banner_patternB_yellow", Vector3(side * 4.875, 0, 1.4), -side * 90, S)
+		_prop("banner_triple_green", Vector3(side * 4.875, 0, 7.4), -side * 90, S)
+		_prop("torch_mounted", Vector3(side * 1.80, 2.32, -0.09), 0, 0.6)
+		_flame(Vector3(side * 1.80, 2.66, 0.10), 0.26)
+		_prop("torch_mounted", Vector3(side * 4.49, 2.15, 2.9), -side * 90, 0.6)
+		_flame(Vector3(side * 4.30, 2.49, 2.9), 0.26)
+	_prop("sword_shield_gold", Vector3(0, 2.35, 8.86), 180, 0.8)
+	# Dark ground under everything, so no sky shows through the seams.
+	add_mesh(self, box(Vector3(11.0, 0.05, 11.0)), material(Color(0.07, 0.035, 0.04), 1.0), Vector3(0, -0.045, 4.4))
+	# Mat and throw line. The far edge of the line is 2.37 m from the face of the board.
+	add_mesh(self, box(Vector3(0.80, 0.006, 3.0)), material(Color(0.16, 0.05, 0.22), 1.0), Vector3(0, 0.003, 1.45))
+	for x: float in [-0.385, 0.385]:
+		add_mesh(self, box(Vector3(0.03, 0.007, 3.0)), material(Color(0.75, 0.52, 0.16), 0.8), Vector3(x, 0.0035, 1.45))
+	add_mesh(self, box(Vector3(0.74, 0.012, 0.038)), glow(Color(1.0, 0.68, 0.22), 1.6),
 			Vector3(0, 0.008, BoardMath.OCHE - 0.019))
-	_light(Vector3(-1.9, 2.25, 1.9), AMBER, 2.4, 5.2)
-	_light(Vector3(1.9, 2.25, 1.9), AMBER, 2.4, 5.2)
-	_light(Vector3(0.0, 2.3, 4.3), AMBER, 2.2, 5.0)
-	for x: float in [-1.9, 1.9]:
-		_pendant(Vector3(x, 2.25, 1.9))
-	_pendant(Vector3(0, 2.3, 4.3))
-
-
-func _pendant(pos: Vector3) -> void:
-	add_mesh(self, cylinder(0.05, 0.19, 0.16), material(Color(0.03, 0.09, 0.07), 0.35, 0.3), pos + Vector3.UP * 0.1)
-	add_mesh(self, cylinder(0.004, 0.004, 0.55, 6), material(Color.BLACK), pos + Vector3.UP * 0.45)
-	var bulb := SphereMesh.new()
-	bulb.radius = 0.045
-	bulb.height = 0.09
-	bulb.radial_segments = 16
-	bulb.rings = 8
-	add_mesh(self, bulb, glow(Color(1.0, 0.80, 0.52), 3.0), pos + Vector3.UP * 0.02)
+	_light(Vector3(-1.9, 2.5, 0.9), AMBER, 1.9, 5.0)
+	_light(Vector3(1.9, 2.5, 0.9), AMBER, 1.9, 5.0)
+	_light(Vector3(-3.7, 2.3, 3.2), AMBER, 1.5, 4.5)
+	_light(Vector3(3.7, 2.3, 3.2), AMBER, 1.5, 4.5)
+	_light(Vector3(0.0, 2.4, 7.0), Color(1.0, 0.62, 0.34), 2.0, 5.5)
 
 
 func _furniture() -> void:
-	var wood := textured("panel", 0.85, 0.4)
-	var iron := material(Color(0.03, 0.03, 0.032), 0.45, 0.6)
-	# Two tall tables with stools, clear of the throwing lane.
-	for side: float in [-1.0, 1.0]:
-		var at := Vector3(side * 2.35, 0, 2.7)
-		add_mesh(self, cylinder(0.32, 0.32, 0.04, 40), wood, at + Vector3.UP * 1.05)
-		add_mesh(self, cylinder(0.03, 0.03, 1.03, 12), iron, at + Vector3.UP * 0.52)
-		add_mesh(self, cylinder(0.22, 0.24, 0.03, 32), iron, at + Vector3.UP * 0.015)
-		for z: float in [-0.62, 0.62]:
-			var stool := at + Vector3(side * 0.1, 0, z)
-			add_mesh(self, cylinder(0.17, 0.16, 0.06, 32), material(Color(0.20, 0.035, 0.03), 0.5), stool + Vector3.UP * 0.75)
-			add_mesh(self, cylinder(0.02, 0.02, 0.72, 10), iron, stool + Vector3.UP * 0.36)
-			add_mesh(self, cylinder(0.17, 0.18, 0.02, 28), iron, stool + Vector3.UP * 0.01)
-		_glass(at + Vector3(side * -0.1, 1.07, 0.06))
-	# Bar along the back wall.
-	add_mesh(self, box(Vector3(4.2, 1.05, 0.45)), wood, Vector3(0, 0.525, 5.1))
-	add_mesh(self, box(Vector3(4.4, 0.05, 0.6)), textured("floor", 1.3, 0.25), Vector3(0, 1.075, 5.08))
-	var colors: Array[Color] = [Color(0.10, 0.22, 0.08), Color(0.30, 0.13, 0.03), Color(0.35, 0.26, 0.10),
-		Color(0.05, 0.13, 0.16), Color(0.22, 0.05, 0.04)]
-	for shelf in 2:
-		var y := 1.55 + shelf * 0.45
-		add_mesh(self, box(Vector3(3.4, 0.03, 0.2)), wood, Vector3(0, y, 5.4))
-		for i in 15:
-			var x := -1.5 + i * 0.214
-			var h := 0.20 + 0.05 * ((i * 7 + shelf * 3) % 3)
-			var glass := material(colors[(i * 3 + shelf) % 5], 0.12)
-			add_mesh(self, cylinder(0.034, 0.036, h, 14), glass, Vector3(x, y + 0.015 + h / 2, 5.4))
-			add_mesh(self, cylinder(0.012, 0.016, 0.09, 10), glass, Vector3(x, y + 0.055 + h, 5.4))
+	# By the board: treasure on one side, barrels on the other.
+	_prop("chest_gold", Vector3(3.75, 0, 0.55), -35, 0.5, 0.75)
+	_prop("coin_stack_large", Vector3(3.05, 0, 0.30), 20, 0.36, 0.40)
+	_prop("barrel_large_decorated", Vector3(-3.85, 0, 0.55), 30, 0.46, 0.70)
+	_prop("barrel_large", Vector3(-3.10, 0, 0.28), 0, 0.36, 0.52)
+	_prop("pumpkin_orange_jackolantern", Vector3(-3.10, 0.92, 0.30), 15, 0.26)
+	# Tables at both sides, a little behind the line.
+	_prop("table_medium_tablecloth_decorated_B", Vector3(-3.25, 0, 4.4), 10, 0.60, 1.0)
+	_prop("chair", Vector3(-3.25, 0, 3.55), 180, 0.62, 0.40)
+	_prop("stool", Vector3(-2.45, 0, 4.75), 0, 0.62, 0.38)
+	_prop("table_long_decorated_A", Vector3(3.30, 0, 4.7), 0, 0.60, 1.3)
+	_prop("chair", Vector3(2.35, 0, 4.2), 90, 0.62, 0.40)
+	_prop("stool", Vector3(2.45, 0, 5.2), 0, 0.62, 0.38)
+	# The bar at the far end.
+	for x: float in [-1.25, 1.25]:
+		_prop("table_long", Vector3(x, 0, 7.3), 90, 0.625, 1.5)
+	_prop("keg_decorated", Vector3(-2.9, 0, 8.2), 180, 0.62, 1.2)
+	_prop("keg", Vector3(2.9, 0, 8.2), 180, 0.62, 1.0)
+	_prop("skull_candle", Vector3(0.35, 0.62, 7.3), 180, 0.24)
+	_flame(Vector3(0.36, 0.91, 7.31), 0.05)
+	_prop("candle_triple", Vector3(-1.9, 0.62, 7.25), 0, 0.30)
+	var bottles: Array[String] = ["bottle_A_green", "bottle_A_brown", "bottle_B_green", "bottle_C_brown"]
+	for shelf: float in [-1.0, 1.0]:
+		_prop("shelves", Vector3(shelf * 1.5, 0.35, 9.275), 180, 0.75)
+		for i in 6:
+			_prop(bottles[(i * 3 + int(shelf)) % 4], Vector3(shelf * 1.5 - 0.6 + i * 0.24, 1.04 if i % 2 else 1.04, 8.94), i * 50, 0.42)
+	_prop("barrel_small_stack", Vector3(4.0, 0, 7.4), -90, 0.55, 0.9)
+	_prop("box_stacked", Vector3(-4.0, 0, 6.9), 80, 0.55, 0.9)
 
 
-func _glass(pos: Vector3) -> void:
-	add_mesh(self, cylinder(0.040, 0.031, 0.115, 24), material(Color(0.62, 0.27, 0.04), 0.1), pos + Vector3.UP * 0.058)
-	add_mesh(self, cylinder(0.042, 0.040, 0.022, 24), material(Color(0.95, 0.90, 0.78), 0.9), pos + Vector3.UP * 0.126)
+func _candles() -> void:
+	# Candles hang in the air over the hall, well above and behind the darts' path.
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	for i in 22:
+		var a := i * TAU / 22.0
+		var ring := 1.0 if i % 2 else 0.68
+		var pos := Vector3(cos(a) * 3.5 * ring, r.randf_range(2.75, 3.5), 4.3 + sin(a) * 3.7 * ring)
+		if absf(pos.x) < 1.0 and pos.z < 2.8:
+			continue
+		var candle := _flame(pos + Vector3.UP * 0.02, 0.065)
+		candle.set_meta("y", candle.position.y)
+		_floating.append(candle)
+		var wax := _prop("candle_thin", Vector3.ZERO, r.randf() * 360, 0.34)
+		remove_child(wax)
+		var top := 0.0
+		for mesh: MeshInstance3D in wax.find_children("*", "MeshInstance3D", true, false):
+			top = maxf(top, mesh.get_aabb().end.y)
+		wax.position = Vector3(0, -top * 0.34, 0)
+		candle.add_child(wax)
 
 
 func _board() -> void:

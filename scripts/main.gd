@@ -6,7 +6,8 @@ enum {MENU, THROW, WAIT, WARM_UP}
 const FLIGHTS := Color(0.85, 0.10, 0.08)
 const WARM_UP_DARTS := 5
 const HELP := "Hold the trigger, throw,\nand let go."
-const HELP_PICK := "Your other hand holds the darts.\nReach over, hold the trigger to take one,\nthen throw and let go."
+const HELP_PICK := "Your other hand holds the darts.\nReach over and hold the trigger to take one.\nThen throw and let go."
+const HELP_AIM := "Point the dart until the ring turns green.\nThen just throw."
 const REACH := 0.18 ## How near the darts the throwing hand has to be, in metres.
 
 var pub := Pub.new()
@@ -14,6 +15,8 @@ var rig := XrRig.new()
 var rules := MatchRules.new()
 var menu := MenuUi.new()
 var updater := Updater.new()
+var aimer := Aimer.new()
+var sparks := Sparks.new()
 var menu_panel := Panel3D.new()
 var score := ScoreUi.new()
 var score_panel := Panel3D.new()
@@ -103,6 +106,8 @@ func _build_panels() -> void:
 	(cursor.mesh as SphereMesh).radius = 0.006
 	(cursor.mesh as SphereMesh).height = 0.012
 	cursor.visible = false
+	pub.board.add_child(aimer)
+	add_child(sparks)
 	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
 	banner.text = ""
 	for i in WARM_UP_DARTS:
@@ -200,6 +205,8 @@ func _process(delta: float) -> void:
 	if held != null:
 		held.global_transform = rig.hold(hand)
 		held.visible = rig.flat or rig.hands[hand].tracked
+	_tick_aim(delta)
+	sparks.follow(flying)
 	if _banner_time > 0.0:
 		_banner_time -= delta
 		banner.modulate.a = clampf(_banner_time * 3.0, 0.0, 1.0)
@@ -268,8 +275,22 @@ func _take() -> void:
 		Settings.knows_pick_up = true
 		if banner.text == HELP_PICK:
 			_banner_time = minf(_banner_time, 0.3)
+	if state == THROW and Settings.aiming == 3 and not Settings.knows_aim:
+		Settings.knows_aim = true
+		say(HELP_AIM, 15.0)
 	rig.pulse(hand, 0.5, 0.025)
 	play("grab", rig.hold(hand).origin)
+
+
+func _tick_aim(delta: float) -> void:
+	if held == null or rig.flat or Settings.aiming != 3 or state != THROW or not held.visible:
+		aimer.reset()
+		return
+	var was := aimer.locked
+	var t := pub.board.global_transform.affine_inverse() * held.global_transform
+	aimer.track(t.origin, -t.basis.z.normalized(), delta)
+	if aimer.locked and not was:
+		rig.pulse(hand, 0.15, 0.01)
 
 
 func after(seconds: float, step: Callable) -> void:
@@ -439,6 +460,7 @@ func _on_pinched(h: int) -> void:
 			armed = held != null # Taking a dart from the other hand happens in _tick_bunch.
 			if armed:
 				rig.pulse(h, 0.25, 0.015)
+				aimer.lock_now()
 		elif state == WARM_UP and warm.is_empty() and held == null and flying == null:
 			# Before the first throw, squeezing the hand with the darts makes it the throwing hand.
 			hand = h
@@ -451,6 +473,7 @@ func _on_pinched(h: int) -> void:
 	hand = h
 	ui_hand = h
 	armed = true
+	aimer.lock_now()
 	rig.pulse(h, 0.25, 0.015)
 	play("grab", rig.hold(h).origin)
 
@@ -470,10 +493,27 @@ func _on_released(h: int) -> void:
 	if e.is_empty():
 		return # Not a throw. The dart stays in the hand.
 	var v := ThrowModel.launch(e.velocity, e.position, bull(), Settings.gain[h], Settings.yaw[h],
-			Settings.pitch[h], Settings.assist, Settings.flight)
+			Settings.pitch[h], mini(Settings.aiming, 2), Settings.flight)
+	if Settings.aiming == 3 and state != WARM_UP and aimer.locked:
+		v = _to_marker(e.position, v)
 	pending_raw = {"raw": e.velocity, "from": e.position}
 	rig.pulse(h, 0.6, 0.03)
 	launch_held(e.position, v, e.age)
+
+
+## Sends the dart to the marker, on a flight of the chosen speed.
+func _to_marker(from: Vector3, v: Vector3) -> Vector3:
+	var tip := from + v.normalized() * ThrowModel.TIP
+	var thrown := aimer.target
+	if v.z < -0.5:
+		var at := ThrowModel.position_at(tip, v, (bull().z - tip.z) / v.z) - bull()
+		thrown = Vector2(at.x, at.y)
+	var land := Aimer.landing(aimer.target, thrown)
+	var to := bull() + Vector3(land.x, land.y, 0)
+	var time := from.distance_to(to) / (ThrowModel.FLIGHT_SPEED[Settings.flight] * 0.92)
+	for i in 4: # The tip leads the balance point, by an amount that depends on the launch.
+		v = ThrowModel.solve(from + v.normalized() * ThrowModel.TIP, to, time)
+	return v
 
 
 func _throw_with_mouse() -> void:
@@ -491,6 +531,8 @@ func launch_held(from: Vector3, v: Vector3, age: float) -> void:
 	Settings.last_hand = hand
 	play("throw", from, randf_range(0.9, 1.1))
 	flying.throw_from(from, v, age, bull())
+	if banner.text == HELP_AIM:
+		_banner_time = minf(_banner_time, 0.3)
 
 
 func _on_landed(d: Dart) -> void:
@@ -518,6 +560,7 @@ func _on_landed(d: Dart) -> void:
 	if result.is_empty():
 		return
 	_announce(result)
+	_celebrate(d, result)
 	_refresh_score()
 	if not rules.s.visit_done:
 		after(0.18, ready_dart)
@@ -533,6 +576,33 @@ func _on_landed(d: Dart) -> void:
 			after(2.8, _next_visit)
 		_:
 			after(1.4, _next_visit)
+
+
+## Sparks for the dart, and an answer from the crowd.
+func _celebrate(d: Dart, result: Dictionary) -> void:
+	var bed: Vector2i = result.bed
+	var special: bool = bed.y == 3 or bed.x == 25 or bed.y == 2
+	var useful: bool = rules.s.visit[-1].used > 0
+	var color := Color(1.0, 0.85, 0.55)
+	if bed.x == 25:
+		color = Color(1.0, 0.35, 0.75)
+	elif bed.y == 3:
+		color = Color(0.45, 0.85, 1.0)
+	elif bed.y == 2:
+		color = Color(0.55, 1.0, 0.55)
+	if d.state == Dart.STUCK:
+		sparks.burst(bull() + Vector3(d.hit.x, d.hit.y, 0.02), color, 1.0 if special else 0.45)
+	var big: bool = rules.s.visit_done and rules.mode in ["501", "301", "High Score", "Practice"] and rules.visit_total() >= 100
+	if result.event == "match" or (rules.s.visit_done and rules.visit_total() == 180 and not rules.s.bust):
+		pub.crowd.react(Crowd.WILD)
+		sparks.show_off(8)
+	elif result.event == "leg" or big:
+		pub.crowd.react(Crowd.WILD)
+		sparks.show_off(3)
+	elif result.event == "bust" or bed.y == 0:
+		pub.crowd.react(Crowd.SAD)
+	elif special and useful:
+		pub.crowd.react(Crowd.HAPPY)
 
 
 func _announce(result: Dictionary) -> void:
