@@ -17,6 +17,7 @@ var score := ScoreUi.new()
 var score_panel := Panel3D.new()
 var cursor: MeshInstance3D
 var banner: Label3D
+var lost: Label3D
 
 var state := MENU
 var hand := 1
@@ -95,6 +96,10 @@ func _build_panels() -> void:
 	cursor.visible = false
 	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
 	banner.text = ""
+	lost = _wall_text(pub.board, 80, Vector3(0, -0.56, 0.03))
+	lost.text = "Can't find your controllers.\nPick them up and press a button."
+	lost.modulate = MenuUi.ACCENT
+	lost.visible = false
 	# Controls, on a small board to the right.
 	var card := Node3D.new()
 	card.position = Vector3(1.05, 0.0, 0.08)
@@ -158,6 +163,7 @@ func bull() -> Vector3:
 
 func _process(delta: float) -> void:
 	rig.tick(delta)
+	lost.visible = rig.hands_lost()
 	if menu_panel.visible:
 		_point_at_menu()
 	if held != null:

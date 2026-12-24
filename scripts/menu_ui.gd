@@ -92,6 +92,9 @@ func _ready() -> void:
 	left.add_child(_label("501 and 301", 34, DIM))
 	_finish_row = _row(left, "Finish on", ["A double", "Anything"], 0 if Settings.double_out else 1,
 			func(i: int) -> void: Settings.double_out = i == 0)
+	var hint := _label("Point a controller at a button and pull the trigger.", 32, DIM)
+	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
+	left.add_child(hint)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = SIZE_EXPAND_FILL

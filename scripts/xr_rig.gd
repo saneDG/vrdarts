@@ -39,6 +39,7 @@ var start_override := Callable()
 
 var _models: Node3D
 var _clock := 0.0
+var _lost_for := 0.0
 var _api: OpenXRAPIExtension
 var _placed := false
 var _place_wait := 0.0
@@ -89,8 +90,8 @@ func _start_xr() -> void:
 func add_hands() -> void:
 	for i in 2:
 		var h := hands[i]
-		h.aim = _controller(i, &"aim_pose")
-		h.grip = _controller(i, &"grip_pose")
+		h.aim = _controller(i, &"aim")
+		h.grip = _controller(i, &"grip")
 		h.stand_in = _stand_in()
 		h.grip.add_child(h.stand_in)
 		h.laser = Pub.add_mesh(h.aim, Pub.cylinder(0.0012, 0.0012, 1.0, 6),
@@ -111,6 +112,7 @@ func _on_session_begun() -> void:
 	print("OpenXR refresh rate: %s Hz, chosen from %s" % [best, xr.get_available_display_refresh_rates()])
 
 
+## Godot drops "_pose" from the names in the action map: the action aim_pose arrives as "aim".
 func _controller(i: int, pose: StringName) -> XRController3D:
 	var c := XRController3D.new()
 	c.tracker = [&"left_hand", &"right_hand"][i]
@@ -209,7 +211,13 @@ func tick(delta: float) -> void:
 	var have_models := _models != null and _models.get_child_count() > 0
 	for i in 2:
 		_tick_hand(i, now, have_models)
+	_lost_for = 0.0 if hands[0].tracked or hands[1].tracked else _lost_for + delta
 	_move(delta)
+
+
+## True when no controller has been tracked for a while.
+func hands_lost() -> bool:
+	return not flat and _lost_for > 2.0
 
 
 func _tick_hand(i: int, now: float, have_models: bool) -> void:

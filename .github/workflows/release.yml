@@ -50,6 +50,12 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version=""; fi
           GODOT=~/godot/godot tools/build.sh $version
 
+      - name: Try it in a simulated headset
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq monado-service libopenxr1-monado mesa-vulkan-drivers xvfb
+          GODOT=~/godot/godot tools/test_openxr.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: release

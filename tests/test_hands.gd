@@ -39,7 +39,7 @@ func pose(h: int, at: Vector3, pitch := 0.0) -> void:
 	var world := Transform3D(Basis(Vector3.RIGHT, pitch), Vector3.ZERO)
 	world.origin = at - world.basis * XrRig.HOLD_OFFSET
 	var local := rig.global_transform.affine_inverse() * world
-	for id: StringName in [&"aim_pose", &"grip_pose"]:
+	for id: StringName in [&"aim", &"grip"]:
 		trackers[h].set_pose(id, local, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 
 
@@ -121,7 +121,7 @@ func _run() -> void:
 			var at: Vector3 = main.menu_panel.global_transform * Vector3((c.x - 0.5) * size.x, (0.5 - c.y) * size.y, 0)
 			var from := Vector3(0.2, 1.2, 2.0)
 			var world := Transform3D(Basis.looking_at(at - from), from)
-			trackers[1].set_pose(&"aim_pose", rig.global_transform.affine_inverse() * world, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+			trackers[1].set_pose(&"aim", rig.global_transform.affine_inverse() * world, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	await frames(4)
 	trackers[1].set_input(&"trigger", 1.0)
 	await frames(4)
@@ -165,7 +165,7 @@ func _run() -> void:
 	trackers[1].set_input(&"menu", false)
 	check(main.menu_panel.visible, "menu button")
 	main.close_menu()
-	trackers[0].invalidate_pose(&"aim_pose")
+	trackers[0].invalidate_pose(&"aim")
 	await frames(5)
 	check(main.held != null and not main.held.visible, "dart hides while its controller is lost")
 	pose(0, Vector3(-0.1, 1.5, 1.9))
