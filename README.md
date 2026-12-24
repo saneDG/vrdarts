@@ -8,8 +8,8 @@ Made with Godot 4.7.2 and OpenXR.
 ## Play on the Steam Frame (no PC needed)
 
 1. On the headset, turn on **Settings > System > Developer Mode**.
-2. Switch to Desktop Mode and download `frame-darts-1.0.0-steam-frame.tar.gz` from
-   [Releases](../../releases). The repo is private, so sign in to GitHub first.
+2. Switch to Desktop Mode and download
+   [frame-darts-1.0.0-steam-frame.tar.gz](https://github.com/saneDG/vrdarts/raw/builds/frame-darts-1.0.0-steam-frame.tar.gz). The repo is private, so sign in to GitHub first.
 3. Extract it, double-click `install.py` and choose **Execute**.
 4. Back in the headset, open your Steam library, **Non-Steam**, and start **Frame Darts**.
 
@@ -19,7 +19,8 @@ and the runtime to Steam Linux Runtime ARM64.
 
 ## Play from a PC
 
-1. Download and extract `frame-darts-1.0.0-windows.zip`.
+1. Download and extract
+   [frame-darts-1.0.0-windows.zip](https://github.com/saneDG/vrdarts/raw/builds/frame-darts-1.0.0-windows.zip).
 2. Connect the headset to the PC so SteamVR is running.
 3. Run `FrameDarts.exe`. Windows may warn about an unknown publisher, because the build isn't signed.
 
@@ -71,6 +72,7 @@ tools/build.sh 1.0.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `scripts/pub.gd`, `dart.gd`, `shaders/` | Room, board and darts |
 | `tools/make_action_map.gd` | Controller bindings |
 | `tools/make_assets.py` | Makes every texture and sound |
+| `builds` branch | The ready-made downloads |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.
