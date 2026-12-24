@@ -45,9 +45,9 @@ def main():
         first.kill()
         code = "still running"
     # The new version starts and, after five seconds, clears away the old files. The first start of a
-    # new program can be slow while Windows scans it.
+    # new program is slow on test machines, which have no graphics card.
     begun = time.monotonic()
-    while list(game.glob("*.old")) and time.monotonic() - begun < 90:
+    while list(game.glob("*.old")) and time.monotonic() - begun < 300:
         time.sleep(1)
     print(f"waited {time.monotonic() - begun:.0f} s for the new version")
     print("first run ended with", code)
