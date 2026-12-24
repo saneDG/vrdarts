@@ -1,0 +1,183 @@
+extends SceneTree
+## Plays with simulated controllers: Godot's own trackers get hand poses and trigger values, as a
+## headset would send them. Run: godot --headless --xr-mode off --path . --fixed-fps 90 -s tests/test_hands.gd
+
+const RATE := 90.0
+
+var main: Node3D
+var rig: XrRig
+var settings: Node
+var trackers: Array[XRControllerTracker] = []
+var failed := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	if not ok:
+		failed += 1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func until(ready: Callable, limit := 2000) -> bool:
+	for i in limit:
+		if ready.call():
+			return true
+		await process_frame
+	return false
+
+
+## Moves the hand so a dart in it would be at `at`, in world space.
+func pose(h: int, at: Vector3, pitch := 0.0) -> void:
+	var world := Transform3D(Basis(Vector3.RIGHT, pitch), Vector3.ZERO)
+	world.origin = at - world.basis * XrRig.HOLD_OFFSET
+	var local := rig.global_transform.affine_inverse() * world
+	for id: StringName in [&"aim_pose", &"grip_pose"]:
+		trackers[h].set_pose(id, local, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+
+
+## One full throw. The arm hinges at the elbow, and the trigger opens `late` seconds after the
+## fastest moment, over about 40 ms like a finger does.
+func throw_dart(h: int, late: float, power := 9.0, aim := 0.0) -> void:
+	await until(func() -> bool: return main.held != null)
+	var side := -1.0 if h == 0 else 1.0
+	var elbow := Vector3(0.14 * side, 1.47 if main.bull().y > 1.5 else main.bull().y - 0.26, 2.12)
+	var angle := 1.95 + aim
+	var spot := func(a: float) -> Vector3:
+		return elbow + Vector3(0, sin(a), -cos(a)) * 0.34 + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.0003
+	pose(h, spot.call(angle))
+	await frames(6)
+	trackers[h].set_input(&"trigger", 1.0)
+	for i in 20:
+		pose(h, spot.call(angle))
+		await process_frame
+	var t := -0.14
+	while t < 0.22:
+		angle -= power * exp(-pow(t / 0.055, 2.0)) / RATE
+		pose(h, spot.call(angle), angle - 1.4)
+		trackers[h].set_input(&"trigger", clampf(1.0 - (t - late) / 0.04, 0.0, 1.0))
+		await process_frame
+		t += 1.0 / RATE
+	trackers[h].set_input(&"trigger", 0.0)
+	await until(func() -> bool: return main.flying == null)
+
+
+func _run() -> void:
+	seed(11)
+	settings = root.get_node("Settings")
+	settings.persist = false
+	settings.reset_calibration()
+	settings.assist = 1
+	settings.warmed_up = false
+	settings.board_height = 0
+	settings.last_hand = 1
+	settings.volume = 0.0
+	settings.apply_volume()
+	settings.mode = "Practice"
+	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	main.rig.start_override = func(r: XrRig) -> void:
+		r.flat = false
+		# Standing off centre and turned away: the game has to put this right by itself.
+		r.camera.transform = Transform3D(Basis(Vector3.UP, 0.9), Vector3(0.8, 1.66, -0.4))
+		r.add_hands()
+	for id: String in ["left_hand", "right_hand"]:
+		var t := XRControllerTracker.new()
+		t.name = id
+		t.hand = XRPositionalTracker.TRACKER_HAND_LEFT if id == "left_hand" else XRPositionalTracker.TRACKER_HAND_RIGHT
+		XRServer.add_tracker(t)
+		trackers.append(t)
+	root.add_child(main)
+	rig = main.rig
+	rig.focused = true
+	await until(func() -> bool: return main.state == main.WARM_UP)
+	check(rig.head().distance_to(Vector3(0, 1.66, XrRig.STAND_Z)) < 0.01, "player is put on the line")
+	check((-rig.camera.global_basis.z).dot(Vector3.FORWARD) > 0.999, "player faces the board")
+
+	# Squeezing and letting go without a throw keeps the dart.
+	pose(1, Vector3(0.1, 1.5, 1.9))
+	trackers[1].set_input(&"trigger", 1.0)
+	await frames(20)
+	trackers[1].set_input(&"trigger", 0.0)
+	await frames(10)
+	check(main.held != null and main.warm.is_empty(), "letting go without throwing keeps the dart")
+
+	for i in 5:
+		await throw_dart(1, randf_range(0.0, 0.06), randfn(9.0, 0.3))
+	check(await until(func() -> bool: return main.menu_panel.visible), "five warm-up throws, then the menu")
+	print("      tuned: gain %.2f, yaw %.1f, pitch %.1f degrees" % [settings.gain[1], rad_to_deg(settings.yaw[1]), rad_to_deg(settings.pitch[1])])
+
+	# Start a game with the laser and trigger.
+	for b: Button in main.menu.find_children("*", "Button", true, false):
+		if b.text.begins_with("Start"):
+			var c: Vector2 = b.get_global_rect().get_center() / Vector2(main.menu_panel.view.size)
+			var size: Vector2 = main.menu_panel.size_m
+			var at: Vector3 = main.menu_panel.global_transform * Vector3((c.x - 0.5) * size.x, (0.5 - c.y) * size.y, 0)
+			var from := Vector3(0.2, 1.2, 2.0)
+			var world := Transform3D(Basis.looking_at(at - from), from)
+			trackers[1].set_pose(&"aim_pose", rig.global_transform.affine_inverse() * world, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await frames(4)
+	trackers[1].set_input(&"trigger", 1.0)
+	await frames(4)
+	trackers[1].set_input(&"trigger", 0.0)
+	await frames(4)
+	check(main.playing and not main.menu_panel.visible, "start pressed with the laser")
+
+	for assist in 3:
+		settings.assist = assist
+		var hits: Array[Vector2] = []
+		var on_board := 0
+		for i in 30:
+			await throw_dart(1, randf_range(0.0, 0.06), randfn(9.0, 0.2), randfn(0, 0.006))
+			var d: Dart = main.stuck[-1]
+			if d.surface == "board":
+				on_board += 1
+			hits.append(d.hit)
+		var mean := Vector2.ZERO
+		for p in hits:
+			mean += p / hits.size()
+		var spread := 0.0
+		for p in hits:
+			spread += p.distance_squared_to(mean) / hits.size()
+		print("      assist %d: %d of 30 on the board, centre %.0f mm off, spread %.0f mm" % [assist, on_board, mean.length() * 1000, sqrt(spread) * 1000])
+		check(on_board >= 28 and mean.length() < 0.02, "throws land where they were tuned to, assist %d" % assist)
+
+	# The other hand takes over just by squeezing.
+	var thrown: int = main.rules.s.players[0].darts
+	await throw_dart(0, 0.03)
+	check(main.hand == 0 and main.rules.s.players[0].darts == thrown + 1, "left hand can throw without a setting")
+
+	# Buttons, stick and a lost controller.
+	await until(func() -> bool: return main.held != null)
+	thrown = main.rules.s.players[0].darts
+	trackers[0].set_input(&"undo", true)
+	await frames(3)
+	trackers[0].set_input(&"undo", false)
+	check(main.rules.s.players[0].darts == thrown - 1, "undo button")
+	trackers[1].set_input(&"menu", true)
+	await frames(3)
+	trackers[1].set_input(&"menu", false)
+	check(main.menu_panel.visible, "menu button")
+	main.close_menu()
+	trackers[0].invalidate_pose(&"aim_pose")
+	await frames(5)
+	check(main.held != null and not main.held.visible, "dart hides while its controller is lost")
+	pose(0, Vector3(-0.1, 1.5, 1.9))
+	await frames(5)
+	check(main.held.visible, "and comes back")
+	trackers[0].set_input(&"stick", Vector2(1, 0))
+	await frames(30)
+	trackers[0].set_input(&"stick", Vector2.ZERO)
+	check(rig.head().x > 0.1, "stick steps sideways")
+	rig.camera.position.y = 1.15
+	trackers[0].set_input(&"stick_click", true)
+	await frames(3)
+	check(absf(rig.head().x) < 0.01 and absf(main.bull().y - 1.15) < 0.01, "recentring seated puts the bull at eye level")
+	print("%d failed" % failed)
+	quit(1 if failed else 0)

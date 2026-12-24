@@ -1,0 +1,57 @@
+extends Node
+## Player settings and throw calibration, saved to user://settings.cfg.
+
+const PATH := "user://settings.cfg"
+
+## 0 = off, 1 = light, 2 = strong.
+var assist := 1
+## 0 = automatic (eye level when seated), 1 = regulation 1.73 m, 2 = always eye level.
+var board_height := 0
+var volume := 0.8
+var warmed_up := false
+var last_hand := 1
+## Throw calibration per hand (0 = left, 1 = right).
+var gain: Array = [1.5, 1.5]
+var yaw: Array = [0.0, 0.0]
+var pitch: Array = [0.05, 0.05]
+## Last match setup.
+var mode := "501"
+var double_out := true
+
+## Tests switch this off so they never touch the player's file.
+var persist := true
+
+const KEYS := ["assist", "board_height", "volume", "warmed_up", "last_hand", "gain", "yaw",
+	"pitch", "mode", "double_out"]
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var file := ConfigFile.new()
+	if file.load(PATH) == OK:
+		for key: String in KEYS:
+			var value: Variant = file.get_value("settings", key, get(key))
+			if typeof(value) == typeof(get(key)):
+				set(key, value)
+	if gain.size() != 2 or yaw.size() != 2 or pitch.size() != 2:
+		reset_calibration()
+	apply_volume()
+
+
+func save() -> void:
+	if not persist:
+		return
+	var file := ConfigFile.new()
+	for key: String in KEYS:
+		file.set_value("settings", key, get(key))
+	file.save(PATH)
+
+
+func reset_calibration() -> void:
+	gain = [1.5, 1.5]
+	yaw = [0.0, 0.0]
+	pitch = [0.05, 0.05]
+
+
+func apply_volume() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))

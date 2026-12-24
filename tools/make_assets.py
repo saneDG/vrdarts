@@ -1,0 +1,185 @@
+"""Makes every texture and sound in assets/ from scratch. Needs numpy, scipy and opencv-python."""
+import wave
+from pathlib import Path
+
+import cv2
+import numpy as np
+from scipy.signal import butter, sosfilt
+
+ROOT = Path(__file__).resolve().parents[1] / "assets"
+rng = np.random.default_rng(5)
+
+
+def noise(h, w, sx, sy, seed):
+    """Tiling smooth noise in 0..1."""
+    r = np.random.default_rng(seed).standard_normal((h, w)).astype(np.float32)
+    k = 3
+    r = np.tile(r, (k, k))
+    r = cv2.GaussianBlur(r, (0, 0), sigmaX=sx, sigmaY=sy)[h:2 * h, w:2 * w]
+    r -= r.min()
+    return r / r.max()
+
+
+def save(name, img):
+    cv2.imwrite(str(ROOT / "textures" / name), np.clip(img, 0, 255).astype(np.uint8))
+
+
+def normal_map(height, strength):
+    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * strength
+    dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * strength
+    n = np.dstack([-dx, dy, np.ones_like(height)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return (n[:, :, ::-1] * 0.5 + 0.5) * 255
+
+
+def planks(name, count, dark, light, seed):
+    size = 1024
+    h = size // count
+    color = np.zeros((size, size, 3), np.float32)
+    height = np.ones((size, size), np.float32)
+    r = np.random.default_rng(seed)
+    grain = noise(size, size, 60, 1.2, seed) * 0.6 + noise(size, size, 140, 5, seed + 1) * 0.6
+    for i in range(count):
+        y0, y1 = i * h, (i + 1) * h
+        g = np.roll(grain, int(r.integers(0, size)), 1)[y0:y1]
+        t = np.clip((g - 0.35) * 1.5 + r.uniform(-0.22, 0.22), 0, 1)[..., None]
+        color[y0:y1] = np.array(dark) * (1 - t) + np.array(light) * t
+        height[y0:y1] = 0.8 + g * 0.15
+        cut = int(r.integers(0, size))
+        for img, value in ((height, 0.2),):
+            img[y0:y0 + 3] = value
+            img[y0:y1, cut:cut + 3] = value
+        color[y0:y0 + 3] *= 0.35
+        color[y0:y1, cut:cut + 3] *= 0.35
+    height = cv2.GaussianBlur(height, (0, 0), 0.8)
+    save(f"{name}.png", color[:, :, ::-1])
+    save(f"{name}_n.png", normal_map(height, 3.0))
+
+
+def brick():
+    size, rows, cols = 1024, 12, 4
+    h, w = size / rows, size / cols
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    row = np.floor(yy / h)
+    xo = (xx + (row % 2) * w / 2) % size
+    col = np.floor(xo / w)
+    wob = (noise(size, size, 9, 9, 3) - 0.5) * 7
+    ex = np.minimum(xo % w, w - xo % w) + wob
+    ey = np.minimum(yy % h, h - yy % h) + wob
+    face = np.clip((np.minimum(ex, ey) - 5) / 5, 0, 1)
+    tone = np.random.default_rng(9).uniform(0, 1, (rows, cols))[row.astype(int), col.astype(int)]
+    speck = noise(size, size, 1.5, 1.5, 4) * 0.5 + noise(size, size, 14, 14, 6) * 0.5
+    a, b = np.array([96, 44, 32.]), np.array([142, 74, 52.])
+    c = a + (b - a) * tone[..., None]
+    c = c * (0.65 + 0.7 * speck[..., None])
+    mortar = np.array([88, 80, 72.]) * (0.7 + 0.5 * speck[..., None])
+    c = mortar * (1 - face[..., None]) + c * face[..., None]
+    save("brick.png", c[:, :, ::-1])
+    save("brick_n.png", normal_map(cv2.GaussianBlur((face * 0.8 + speck * 0.35).astype(np.float32), (0, 0), 1), 2.5))
+
+
+def sisal():
+    n = noise(512, 512, 0.8, 0.8, 8) * 0.6 + noise(512, 512, 2.2, 2.2, 10) * 0.4
+    save("sisal.png", np.clip((n - 0.5) * 1.7 + 0.5, 0, 1) * 255)
+
+
+RATE = 44100
+
+
+def band(x, lo, hi):
+    return sosfilt(butter(2, [lo, hi], "band", fs=RATE, output="sos"), x)
+
+
+def t_axis(sec):
+    return np.arange(int(sec * RATE)) / RATE
+
+
+def write(name, x, peak=0.8):
+    x = x / np.max(np.abs(x)) * peak
+    fade = min(len(x) // 4, 200)
+    x[-fade:] *= np.linspace(1, 0, fade)
+    with wave.open(str(ROOT / "sounds" / f"{name}.wav"), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(RATE)
+        f.writeframes((x * 32767).astype("<i2").tobytes())
+
+
+def tone(freqs, sec, decay):
+    t = t_axis(sec)
+    return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * decay * (1 + 0.3 * i))
+               for i, (f, a) in enumerate(freqs))
+
+
+def sounds():
+    for i in range(4):
+        t = t_axis(0.22)
+        r = rng.standard_normal(len(t))
+        f = 128 + i * 9
+        body = np.sin(2 * np.pi * (f * t + 26 * (1 - np.exp(-t * 60)) / 60 * 6)) * np.exp(-t * 38)
+        write(f"thunk{i}", body + 0.9 * band(r, 500, 2600) * np.exp(-t * 130)
+              + 0.35 * band(r, 2500, 7000) * np.exp(-t * 420), 0.9)
+    t = t_axis(0.35)
+    write("wood", tone([(310, 1), (735, .6), (1290, .35)], 0.35, 42)
+          + 0.6 * band(rng.standard_normal(len(t)), 800, 4000) * np.exp(-t * 180))
+    write("floor", tone([(2350, .6), (3720, .5), (5240, .3), (420, .7)], 0.5, 24)
+          + np.roll(tone([(2410, .3), (3900, .25)], 0.5, 30), int(.11 * RATE)), 0.6)
+    t = t_axis(0.18)
+    swish = band(rng.standard_normal(len(t)), 700, 3200) * np.sin(np.pi * t / 0.18) ** 2
+    write("throw", swish, 0.35)
+    write("grab", tone([(1450, 1), (2900, .3)], 0.05, 120), 0.25)
+    write("click", tone([(900, 1), (1800, .4)], 0.07, 90), 0.4)
+    write("hover", tone([(1300, 1)], 0.03, 160), 0.12)
+    bell = [(1, 1), (2.0, .35), (3.01, .14)]
+    def notes(seq, gap, sec, decay):
+        out = np.zeros(int((gap * len(seq) + sec) * RATE))
+        for i, f in enumerate(seq):
+            n = tone([(f * m, a) for m, a in bell], sec, decay)
+            at = int(i * gap * RATE)
+            out[at:at + len(n)] += n
+        return out
+    write("good", notes([659.3, 987.8], .08, .5, 9), 0.4)
+    write("bust", notes([233.1, 185.0], .15, .5, 9), 0.45)
+    write("win", notes([523.3, 659.3, 784.0, 1046.5], .12, 1.2, 4), 0.5)
+    # Applause: a few dozen people clapping at their own pace.
+    n = int(3.6 * RATE)
+    out = np.zeros(n + RATE)
+    for person in range(46):
+        at = rng.uniform(0, .45)
+        pace = rng.uniform(.17, .27)
+        lo = rng.uniform(700, 1300)
+        loud = rng.uniform(.25, 1)
+        while at < 3.4:
+            m = int(.03 * RATE)
+            clap = band(rng.standard_normal(m), lo, lo * 2.6) * np.exp(-np.arange(m) / RATE * 170)
+            env = min(1, at / .4) * min(1, (3.6 - at) / 1.8)
+            k = int(at * RATE)
+            out[k:k + m] += clap * loud * env
+            at += pace * rng.uniform(.9, 1.1)
+    wet = out.copy()
+    for d, g in ((.019, .4), (.037, .3), (.061, .2)):
+        wet += np.roll(out, int(d * RATE)) * g
+    write("applause", wet[:n], 0.6)
+
+
+def icon():
+    s = 256
+    img = np.zeros((s, s, 3), np.uint8)
+    img[:] = (24, 26, 30)
+    c = (s // 2, s // 2)
+    for r, a, b in ((112, (52, 40, 200), (74, 120, 30)), (100, (28, 30, 34), (190, 216, 232)),
+                    (68, (52, 40, 200), (74, 120, 30)), (56, (28, 30, 34), (190, 216, 232))):
+        for i in range(20):
+            cv2.ellipse(img, c, (r, r), 0, i * 18 - 9, i * 18 + 9, a if i % 2 else b, -1, cv2.LINE_AA)
+    cv2.circle(img, c, 18, (74, 120, 30), -1, cv2.LINE_AA)
+    cv2.circle(img, c, 9, (52, 40, 200), -1, cv2.LINE_AA)
+    cv2.imwrite(str(ROOT / "icon.png"), img)
+
+
+if __name__ == "__main__":
+    planks("floor", 8, (52, 31, 19), (112, 70, 42), 1)
+    planks("panel", 5, (38, 22, 14), (80, 46, 27), 20)
+    brick()
+    sisal()
+    sounds()
+    icon()

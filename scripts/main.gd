@@ -1,0 +1,527 @@
+extends Node3D
+## Runs the game: who throws, what a dart scored, when to move on, and the menu.
+
+enum {MENU, THROW, WAIT, WARM_UP}
+
+const FLIGHTS := Color(0.85, 0.10, 0.08)
+const WARM_UP_DARTS := 5
+const HELP := "Hold the trigger, throw,\nand let go."
+
+var pub := Pub.new()
+var rig := XrRig.new()
+var rules := MatchRules.new()
+var menu := MenuUi.new()
+var menu_panel := Panel3D.new()
+var score := ScoreUi.new()
+var score_panel := Panel3D.new()
+var cursor: MeshInstance3D
+var banner: Label3D
+
+var state := MENU
+var hand := 1
+var armed := false
+var held: Dart
+var flying: Dart
+var stuck: Array[Dart] = []
+var timer := 0.0
+var next_step := Callable()
+var playing := false
+var warm: Array[Dictionary] = []
+var pending_raw := {}
+var ui_hand := 1
+var players_audio := {}
+var _banner_time := 0.0
+var _smooth_head := 1.6
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(pub)
+	add_child(rig)
+	rig.start()
+	rig.connect_buttons()
+	hand = Settings.last_hand
+	ui_hand = hand
+	_build_panels()
+	_load_sounds()
+	rig.pinched.connect(_on_pinched)
+	rig.released.connect(_on_released)
+	rig.undo_pressed.connect(undo)
+	rig.menu_pressed.connect(toggle_menu)
+	rig.recentred.connect(_on_recentred)
+	rig.session_ready.connect(_begin)
+	menu.start_match.connect(start_match)
+	menu.resume.connect(close_menu)
+	menu.warm_up.connect(start_warm_up)
+	menu.recentre.connect(func() -> void: rig.recentre())
+	menu.height_changed.connect(set_board_height)
+	menu.quit.connect(func() -> void:
+		Settings.save()
+		get_tree().quit())
+	menu.hovered.connect(func() -> void: play("hover", ui_position()))
+	menu.clicked.connect(func() -> void:
+		play("click", ui_position())
+		rig.pulse(ui_hand, 0.3, 0.02))
+	_refresh_score()
+	if rig.flat:
+		_begin.call_deferred()
+
+
+func _begin() -> void:
+	if Settings.warmed_up or rig.flat:
+		open_menu()
+	else:
+		start_warm_up()
+
+
+func _build_panels() -> void:
+	add_child(menu_panel)
+	menu_panel.setup(menu, Vector2i(1500, 940), Vector2(1.5, 0.94))
+	menu_panel.visible = false
+	pub.board.add_child(score_panel)
+	score_panel.setup(score, Vector2i(int(ScoreUi.W), int(ScoreUi.H)), Vector2(0.95, 1.15))
+	score_panel.position = Vector3(-1.10, 0.0, 0.10)
+	score_panel.rotation.y = deg_to_rad(24)
+	Pub.add_mesh(score_panel, Pub.box(Vector3(1.0, 1.2, 0.03)), pub.textured("panel", 0.85, 0.45), Vector3(0, 0, -0.022))
+	cursor = Pub.add_mesh(self, SphereMesh.new(), Pub.glow(Color(1.0, 0.8, 0.5), 1.5), Vector3.ZERO)
+	(cursor.mesh as SphereMesh).radius = 0.006
+	(cursor.mesh as SphereMesh).height = 0.012
+	cursor.visible = false
+	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
+	banner.text = ""
+	# Controls, on a small board to the right.
+	var card := Node3D.new()
+	card.position = Vector3(1.05, 0.0, 0.08)
+	card.rotation.y = deg_to_rad(-24)
+	pub.board.add_child(card)
+	Pub.add_mesh(card, Pub.box(Vector3(0.72, 0.86, 0.03)), pub.textured("panel", 0.85, 0.45), Vector3(0, 0, -0.022))
+	Pub.add_mesh(card, Pub.box(Vector3(0.66, 0.80, 0.004)), Pub.material(Color(0.03, 0.038, 0.04), 0.9), Vector3(0, 0, -0.004))
+	var lines: Array = [["Throw", "Hold trigger, let go"], ["Undo a dart", "A  or  D-pad down"],
+		["Menu", "B  or  D-pad up"], ["Back to the line", "Press a stick"]]
+	if rig.flat:
+		lines = [["Throw", "Click where to aim"], ["Undo a dart", "U"], ["Menu", "Esc"]]
+	for i in lines.size():
+		var y := 0.31 - i * 0.185
+		var a := _wall_text(card, 78, Vector3(-0.29, y, 0.004))
+		a.text = lines[i][0]
+		a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		a.modulate = MenuUi.DIM
+		var b := _wall_text(card, 92, Vector3(-0.29, y - 0.066, 0.004))
+		b.text = lines[i][1]
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _wall_text(parent: Node3D, px: int, pos: Vector3) -> Label3D:
+	var l := Label3D.new()
+	l.font = MenuUi.BOLD
+	l.font_size = px
+	l.pixel_size = 0.0007
+	l.outline_size = 0
+	l.modulate = MenuUi.INK
+	l.position = pos
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	parent.add_child(l)
+	return l
+
+
+func _load_sounds() -> void:
+	for id: String in ["thunk0", "thunk1", "thunk2", "thunk3", "wood", "floor", "throw", "grab", "click",
+			"hover", "good", "bust", "win", "applause"]:
+		var p := AudioStreamPlayer3D.new()
+		p.stream = load("res://assets/sounds/%s.wav" % id)
+		p.unit_size = 5.0
+		p.max_polyphony = 3
+		add_child(p)
+		players_audio[id] = p
+
+
+func play(id: String, at: Vector3, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer3D = players_audio[id]
+	p.global_position = at
+	p.pitch_scale = pitch
+	p.play()
+
+
+func ui_position() -> Vector3:
+	return menu_panel.global_position
+
+
+func bull() -> Vector3:
+	return pub.board.global_position
+
+
+func _process(delta: float) -> void:
+	rig.tick(delta)
+	if menu_panel.visible:
+		_point_at_menu()
+	if held != null:
+		held.global_transform = rig.hold(hand)
+		held.visible = rig.flat or rig.hands[hand].tracked
+	if _banner_time > 0.0:
+		_banner_time -= delta
+		banner.modulate.a = clampf(_banner_time * 3.0, 0.0, 1.0)
+		var k := 1.0 + 0.25 * clampf(_banner_time - (banner.get_meta("time") as float) + 0.18, 0.0, 0.18) / 0.18
+		banner.scale = Vector3.ONE * k
+	# The step that comes next waits while the menu is open.
+	if next_step.is_valid() and not menu_panel.visible:
+		timer -= delta
+		if timer <= 0.0:
+			var step := next_step
+			next_step = Callable()
+			step.call()
+
+
+func after(seconds: float, step: Callable) -> void:
+	timer = seconds
+	next_step = step
+
+
+func say(text: String, seconds := 1.6, color := MenuUi.INK) -> void:
+	banner.text = text
+	banner.modulate = color
+	banner.font_size = 150 if text.length() < 14 and not "\n" in text else 96
+	banner.position.y = 0.53 if not "\n" in text else 0.68
+	banner.set_meta("time", seconds)
+	_banner_time = seconds
+
+
+# --- Menu -------------------------------------------------------------------------------------
+
+func open_menu(headline := "Frame Darts", again := false) -> void:
+	if menu_panel.visible:
+		return
+	menu.open(headline, playing and not rules.over(), again)
+	menu_panel.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	menu_panel.visible = true
+	cursor.visible = false
+	armed = false
+	if held != null:
+		held.queue_free()
+		held = null
+	var eye := rig.head()
+	menu_panel.global_position = Vector3(eye.x * 0.6, maxf(eye.y - 0.06, 0.6), eye.z - 1.35)
+	menu_panel.rotation = Vector3.ZERO
+
+
+func close_menu() -> void:
+	if not menu_panel.visible:
+		return
+	menu_panel.visible = false
+	menu_panel.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	cursor.visible = false
+	for i in 2:
+		rig.show_laser(i, 0.0)
+	Settings.save()
+	if state == THROW or state == WARM_UP:
+		ready_dart()
+
+
+func toggle_menu() -> void:
+	if menu_panel.visible:
+		if playing and not rules.over():
+			close_menu()
+		return
+	if state == WARM_UP:
+		_finish_warm_up(false)
+	open_menu()
+
+
+func _point_at_menu() -> void:
+	if not rig.flat and not rig.hands[ui_hand].tracked and rig.hands[1 - ui_hand].tracked:
+		ui_hand = 1 - ui_hand
+	var r := rig.ray(ui_hand)
+	var t := menu_panel.cast(r[0], r[1])
+	menu_panel.pointer(r[0], r[1])
+	cursor.visible = t > 0.0
+	if t > 0.0:
+		cursor.global_position = r[0] + r[1] * t
+	rig.show_laser(ui_hand, t if t > 0.0 else 1.2)
+	rig.show_laser(1 - ui_hand, 0.0)
+
+
+func _on_recentred() -> void:
+	set_board_height()
+	if menu_panel.visible:
+		var eye := rig.head()
+		menu_panel.global_position = Vector3(eye.x * 0.6, maxf(eye.y - 0.06, 0.6), eye.z - 1.35)
+
+
+## Regulation height when standing. Seated players get the bull at eye level.
+func set_board_height() -> void:
+	var eye := rig.head().y
+	var y := BoardMath.BULL_HEIGHT
+	if Settings.board_height == 2 or (Settings.board_height == 0 and eye < 1.35):
+		y = clampf(eye, 0.75, 2.0)
+	if is_equal_approx(y, pub.board.position.y):
+		return
+	if flying == null:
+		pub.board.position.y = y
+		for d in stuck:
+			if d.state == Dart.STUCK:
+				d.stick(d.hit, d.stuck_direction(), bull())
+
+
+# --- Match ------------------------------------------------------------------------------------
+
+func start_match() -> void:
+	rules.setup(Settings.mode, ["You"], Settings.double_out)
+	playing = true
+	next_step = Callable()
+	clear_darts()
+	set_board_height()
+	state = WAIT
+	close_menu()
+	begin_visit()
+
+
+func begin_visit() -> void:
+	clear_darts()
+	state = THROW
+	ready_dart()
+	_refresh_score()
+
+
+func ready_dart() -> void:
+	if held != null or menu_panel.visible or not (state == THROW or state == WARM_UP):
+		return
+	held = _new_dart()
+	held.global_transform = rig.hold(hand)
+
+
+func _new_dart() -> Dart:
+	var d := Dart.new()
+	d.build(FLIGHTS)
+	add_child(d)
+	d.landed.connect(_on_landed)
+	return d
+
+
+func clear_darts() -> void:
+	for d in stuck:
+		d.queue_free()
+	stuck.clear()
+	if flying != null:
+		flying.queue_free()
+		flying = null
+
+
+func _on_pinched(h: int) -> void:
+	if menu_panel.visible:
+		if h != ui_hand:
+			ui_hand = h
+			_point_at_menu()
+		menu_panel.click(true)
+		return
+	if held == null:
+		return
+	# Whichever hand squeezes gets the dart, so left-handers need no setting.
+	hand = h
+	ui_hand = h
+	armed = true
+	rig.pulse(h, 0.25, 0.015)
+	play("grab", rig.hold(h).origin)
+
+
+func _on_released(h: int) -> void:
+	if menu_panel.visible:
+		if h == ui_hand:
+			menu_panel.click(false)
+		return
+	if not armed or h != hand or held == null:
+		return
+	armed = false
+	if rig.flat:
+		_throw_with_mouse()
+		return
+	var e := ThrowModel.estimate(rig.hands[h].samples)
+	if e.is_empty():
+		return # Not a throw. The dart stays in the hand.
+	var v := ThrowModel.launch(e.velocity, e.position, bull(), Settings.gain[h], Settings.yaw[h],
+			Settings.pitch[h], Settings.assist)
+	pending_raw = {"raw": e.velocity, "from": e.position}
+	rig.pulse(h, 0.6, 0.03)
+	launch_held(e.position, v, e.age)
+
+
+func _throw_with_mouse() -> void:
+	var r := rig.ray(1)
+	if r[1].z > -0.05:
+		return
+	var at := r[0] + r[1] * ((bull().z - r[0].z) / r[1].z) + Vector3(randfn(0, 0.008), randfn(0, 0.008), 0)
+	var from := rig.hold(1).origin
+	launch_held(from, ThrowModel.solve(from, at, 0.34), 0.0)
+
+
+func launch_held(from: Vector3, v: Vector3, age: float) -> void:
+	flying = held
+	held = null
+	Settings.last_hand = hand
+	play("throw", from, randf_range(0.9, 1.1))
+	flying.throw_from(from, v, age, bull())
+
+
+func _on_landed(d: Dart) -> void:
+	if d != flying:
+		return
+	flying = null
+	stuck.append(d)
+	match d.surface:
+		"board":
+			play("thunk%d" % (randi() % 4), d.global_position, randf_range(0.94, 1.07))
+		"surround":
+			play("thunk0", d.global_position, 0.7)
+		"wall":
+			play("wood", d.global_position)
+		_:
+			play("floor", d.global_position)
+	if state == WARM_UP:
+		_warm_up_landed()
+		return
+	if d.state == Dart.STUCK and state == THROW:
+		rig.pulse(hand, 0.15, 0.02)
+	var bed := d.bed if d.surface == "board" else Vector2i.ZERO
+	var where: Variant = {"hit": d.hit, "dir": d.stuck_direction()} if d.state == Dart.STUCK else null
+	var result := rules.add_dart(bed, where)
+	if result.is_empty():
+		return
+	_announce(result)
+	_refresh_score()
+	if not rules.s.visit_done:
+		after(0.18, ready_dart)
+		return
+	state = WAIT
+	match result.event:
+		"match":
+			after(3.2, _match_over)
+		"leg":
+			after(2.8, _next_visit)
+		_:
+			after(1.4, _next_visit)
+
+
+func _announce(result: Dictionary) -> void:
+	var at := bull()
+	var total := rules.visit_total()
+	match result.event:
+		"match":
+			say(_winner_line(), 3.2, MenuUi.ACCENT)
+			play("win", at)
+			play("applause", at + Vector3(0, 0, 3.5))
+			return
+		"leg":
+			say("Leg won", 2.6, MenuUi.ACCENT)
+			play("win", at)
+			return
+		"bust":
+			say("Bust", 1.4, Color(1.0, 0.42, 0.34))
+			play("bust", at)
+			return
+	if rules.s.visit_done and rules.mode != "Around the Clock" and rules.mode != "Cricket":
+		if total == 180:
+			say("180!", 2.4, MenuUi.ACCENT)
+			play("applause", at + Vector3(0, 0, 3.5))
+			play("win", at)
+			return
+		if total >= 100:
+			play("good", at)
+		say(str(total), 1.4, MenuUi.ACCENT if total >= 100 else MenuUi.INK)
+		return
+	var used: int = rules.s.visit[-1].used
+	if (rules.mode == "Cricket" or rules.mode == "Around the Clock") and used > 0:
+		play("good", at)
+	say(BoardMath.bed_name(result.bed), 0.9)
+
+
+func _winner_line() -> String:
+	var p: Dictionary = rules.s.players[0]
+	return "%d points" % p.score if rules.mode == "High Score" else "%d darts" % p.darts
+
+
+func _next_visit() -> void:
+	rules.end_visit()
+	begin_visit()
+
+
+func _match_over() -> void:
+	playing = false
+	open_menu(_winner_line(), true)
+
+
+func undo() -> void:
+	if menu_panel.visible or flying != null or not playing or state == WARM_UP or not rules.can_undo():
+		return
+	next_step = Callable()
+	rules.undo()
+	clear_darts()
+	for d: Dictionary in rules.s.visit:
+		if d.pos != null:
+			var dart := _new_dart()
+			dart.stick(d.pos.hit, d.pos.dir, bull())
+			stuck.append(dart)
+	if held != null:
+		held.queue_free()
+		held = null
+	state = THROW
+	say("Undone", 0.9)
+	play("click", bull())
+	ready_dart()
+	_refresh_score()
+
+
+func _refresh_score() -> void:
+	var message := ""
+	if state == WARM_UP:
+		score.update_board(null, "Warm-up: %d of %d" % [mini(warm.size() + 1, WARM_UP_DARTS), WARM_UP_DARTS])
+	else:
+		if playing and rules.over():
+			message = _winner_line()
+		score.update_board(rules if playing else null, message)
+	score_panel.refresh()
+
+
+# --- Warm-up: learns how this player throws ---------------------------------------------------
+
+func start_warm_up() -> void:
+	playing = false
+	next_step = Callable()
+	clear_darts()
+	warm.clear()
+	state = WARM_UP
+	if menu_panel.visible:
+		close_menu()
+	set_board_height()
+	say("Throw five at the bull.\n" + HELP, 9999.0)
+	ready_dart()
+	_refresh_score()
+
+
+func _warm_up_landed() -> void:
+	if not pending_raw.is_empty():
+		warm.append(pending_raw)
+		pending_raw = {}
+	elif rig.flat:
+		warm.append({})
+	if warm.size() < WARM_UP_DARTS:
+		_refresh_score()
+		after(0.25, ready_dart)
+	else:
+		after(0.9, _finish_warm_up.bind(true))
+
+
+func _finish_warm_up(complete: bool) -> void:
+	if complete and not rig.flat:
+		var cal := ThrowModel.calibrate(warm, bull())
+		Settings.gain[hand] = cal.gain
+		Settings.yaw[hand] = cal.yaw
+		Settings.pitch[hand] = cal.pitch
+		print("Throw tuned for hand %d: %s" % [hand, cal])
+	Settings.warmed_up = true
+	Settings.save()
+	state = MENU
+	next_step = Callable()
+	clear_darts()
+	say("Throw tuned" if complete else "", 1.6)
+	_refresh_score()
+	if complete:
+		play("good", bull())
+		open_menu("You're ready")
