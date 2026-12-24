@@ -113,9 +113,9 @@ func _run() -> void:
 	check(u.state == Updater.CURRENT, "older versions are ignored")
 	served.clear()
 	await u.check()
-	check(u.state == Updater.CURRENT, "no release is not an error")
+	check(u.state == Updater.CURRENT and not u.offline, "no release is not an error")
 	u.source = "http://127.0.0.1:1/"
 	await u.check()
-	check(u.state == Updater.CURRENT, "being offline is not an error")
+	check(u.state == Updater.CURRENT and u.offline, "being offline is not an error, but is noticed")
 	print("%d failed" % failed)
 	quit(1 if failed else 0)

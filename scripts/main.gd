@@ -290,6 +290,7 @@ func say(text: String, seconds := 1.6, color := MenuUi.INK) -> void:
 func open_menu(headline := "Frame Darts", again := false) -> void:
 	if menu_panel.visible:
 		return
+	updater.check_again()
 	menu.open(headline, playing and not rules.over(), again)
 	menu_panel.view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	menu_panel.visible = true

@@ -160,6 +160,10 @@ func show_update(updater: Updater) -> void:
 	_update.visible = updater.state in [Updater.AVAILABLE, Updater.DOWNLOADING, Updater.READY, Updater.FAILED]
 	_update.disabled = updater.state == Updater.DOWNLOADING
 	match updater.state:
+		Updater.CHECKING:
+			_version.text += ", looking for updates"
+		Updater.CURRENT:
+			_version.text += ", couldn't check for updates" if updater.offline else ", up to date"
 		Updater.AVAILABLE:
 			_update.text = "Update to " + updater.version
 		Updater.DOWNLOADING:

@@ -24,6 +24,8 @@ var state := IDLE
 var version := ""
 var progress := 0.0
 var error := ""
+## True when the last look for a new version got no answer.
+var offline := false
 
 # Tests point these somewhere else.
 var platform := ""
@@ -34,6 +36,7 @@ var _files: Array = []
 var _executable := ""
 var _http := HTTPRequest.new()
 var _done_bytes := 0
+var _checked := -100000
 var _total_bytes := 0
 
 
@@ -86,20 +89,29 @@ static func is_newer(a: String, b: String) -> bool:
 func check() -> void:
 	if platform == "" or not state in [IDLE, CURRENT, FAILED]:
 		return
+	_checked = Time.get_ticks_msec()
 	_set_state(CHECKING)
 	var base := source if source != "" else RELEASES + "latest/download/"
 	_http.download_file = ""
 	_http.timeout = 15.0
 	var body := PackedByteArray()
+	offline = true
 	if _http.request(base + "update.json") == OK:
 		var answer: Array = await _http.request_completed
-		if answer[0] == HTTPRequest.RESULT_SUCCESS and answer[1] == 200:
+		offline = answer[0] != HTTPRequest.RESULT_SUCCESS
+		if not offline and answer[1] == 200:
 			body = answer[3]
 	var info: Variant = JSON.parse_string(body.get_string_from_utf8()) if not body.is_empty() else null
 	if not _accept(info):
 		_set_state(CURRENT)
 		return
 	_set_state(AVAILABLE)
+
+
+## Looks again when the last time was a while ago. Called whenever the menu opens.
+func check_again() -> void:
+	if state == CURRENT and Time.get_ticks_msec() - _checked > 20000:
+		check()
 
 
 ## Reads update.json. False when it holds nothing newer, or anything unexpected.

@@ -53,7 +53,7 @@ end on a double or on anything.
 
 ## Updates
 
-The game looks for a newer release when it starts. If there is one, the menu shows **Update to ...**.
+The game looks for a newer release when it starts and when you open the menu. If there is one, the menu shows **Update to ...**.
 One press downloads it, checks it and restarts the game. Settings and throw tuning are kept.
 
 To release a new version, push your changes to `main`. Then either open
