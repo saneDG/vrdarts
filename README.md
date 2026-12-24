@@ -9,7 +9,7 @@ Made with Godot 4.7.2 and OpenXR.
 
 1. On the headset, turn on **Settings > System > Developer Mode**.
 2. Switch to Desktop Mode and download
-   [frame-darts-1.0.0-steam-frame.tar.gz](https://github.com/saneDG/vrdarts/raw/builds/frame-darts-1.0.0-steam-frame.tar.gz). The repo is private, so sign in to GitHub first.
+   [frame-darts-steam-frame.tar.gz](https://github.com/saneDG/vrdarts/releases/latest/download/frame-darts-steam-frame.tar.gz).
 3. Extract it, double-click `install.py` and choose **Execute**.
 4. Back in the headset, open your Steam library, **Non-Steam**, and start **Frame Darts**.
 
@@ -20,7 +20,7 @@ and the runtime to Steam Linux Runtime ARM64.
 ## Play from a PC
 
 1. Download and extract
-   [frame-darts-1.0.0-windows.zip](https://github.com/saneDG/vrdarts/raw/builds/frame-darts-1.0.0-windows.zip).
+   [frame-darts-windows.zip](https://github.com/saneDG/vrdarts/releases/latest/download/frame-darts-windows.zip).
 2. Connect the headset to the PC so SteamVR is running.
 3. Run `FrameDarts.exe`. Windows may warn about an unknown publisher, because the build isn't signed.
 
@@ -55,12 +55,28 @@ end on a double or on anything.
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
 - **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
 
+## Updates
+
+The game looks for a newer release when it starts. If there is one, the menu shows **Update to ...**.
+One press downloads it, checks it and restarts the game. Settings and throw tuning are kept.
+
+To release a new version, push your changes to `main`, then a tag:
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+GitHub then tests, builds and publishes it (`.github/workflows/release.yml`), and games offer it as
+soon as that has finished. If a test fails, nothing is published. The version comes from the tag, so there is
+no number to change in the code.
+
 ## Work on it
 
 Open the folder in Godot 4.7.2. To test and export everything:
 
 ```sh
-tools/build.sh 1.0.0      # needs Godot's 4.7.2 export templates, zip and tar
+tools/build.sh 1.2.0      # needs Godot's 4.7.2 export templates, zip and tar
 ```
 
 | Path | What it is |
@@ -72,7 +88,7 @@ tools/build.sh 1.0.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `scripts/pub.gd`, `dart.gd`, `shaders/` | Room, board and darts |
 | `tools/make_action_map.gd` | Controller bindings |
 | `tools/make_assets.py` | Makes every texture and sound |
-| `builds` branch | The ready-made downloads |
+| `scripts/updater.gd` | Updates from inside the game |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.

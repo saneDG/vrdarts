@@ -8,6 +8,7 @@ signal warm_up
 signal recentre
 signal height_changed
 signal quit
+signal update
 signal hovered
 signal clicked
 
@@ -29,6 +30,8 @@ const ACCENT := Color(1.0, 0.70, 0.30)
 var _title: Label
 var _blurb: Label
 var _resume: Button
+var _version: Label
+var _update: Button
 var _start: Button
 var _finish_row: Control
 
@@ -52,6 +55,14 @@ func _ready() -> void:
 	_title = _label("Frame Darts", 64, INK, BOLD)
 	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(_title)
+	top.add_theme_constant_override("separation", 20)
+	_version = _label("", 32, DIM)
+	top.add_child(_version)
+	_update = _button("", func() -> void: update.emit())
+	_update.visible = false
+	_update.add_theme_stylebox_override("normal", _box(Color(0.30, 0.21, 0.10), ACCENT))
+	_update.add_theme_stylebox_override("hover", _box(Color(0.40, 0.28, 0.13), ACCENT))
+	top.add_child(_update)
 	_resume = _button("Resume", func() -> void: resume.emit())
 	top.add_child(_resume)
 
@@ -123,6 +134,22 @@ func open(headline: String, can_resume: bool, again: bool) -> void:
 	_title.text = headline
 	_resume.visible = can_resume
 	_start.text = "Play again" if again else ("Start new game" if can_resume else "Start game")
+
+
+func show_update(updater: Updater) -> void:
+	_version.text = "Version " + Updater.installed()
+	_update.visible = updater.state in [Updater.AVAILABLE, Updater.DOWNLOADING, Updater.READY, Updater.FAILED]
+	_update.disabled = updater.state == Updater.DOWNLOADING
+	match updater.state:
+		Updater.AVAILABLE:
+			_update.text = "Update to " + updater.version
+		Updater.DOWNLOADING:
+			_update.text = "Updating, %d%%" % int(updater.progress * 100)
+		Updater.READY:
+			_update.text = "Restart to finish"
+		Updater.FAILED:
+			_version.text = updater.error
+			_update.text = "Try again"
 
 
 func _sync() -> void:

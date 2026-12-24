@@ -11,6 +11,7 @@ var pub := Pub.new()
 var rig := XrRig.new()
 var rules := MatchRules.new()
 var menu := MenuUi.new()
+var updater := Updater.new()
 var menu_panel := Panel3D.new()
 var score := ScoreUi.new()
 var score_panel := Panel3D.new()
@@ -58,6 +59,11 @@ func _ready() -> void:
 	menu.quit.connect(func() -> void:
 		Settings.save()
 		get_tree().quit())
+	menu.update.connect(_on_update)
+	updater.changed.connect(_on_update_changed)
+	add_child(updater)
+	menu.show_update(updater)
+	updater.check()
 	menu.hovered.connect(func() -> void: play("hover", ui_position()))
 	menu.clicked.connect(func() -> void:
 		play("click", ui_position())
@@ -259,6 +265,25 @@ func set_board_height() -> void:
 		for d in stuck:
 			if d.state == Dart.STUCK:
 				d.stick(d.hit, d.stuck_direction(), bull())
+
+
+func _on_update() -> void:
+	if updater.state == Updater.READY:
+		_restart()
+	else:
+		updater.update()
+
+
+## Restarts by itself unless that would cut a game short. Then the button waits for the player.
+func _on_update_changed() -> void:
+	menu.show_update(updater)
+	if updater.state == Updater.READY and menu_panel.visible and not (playing and not rules.over()):
+		_restart()
+
+
+func _restart() -> void:
+	Settings.save()
+	updater.restart()
 
 
 # --- Match ------------------------------------------------------------------------------------

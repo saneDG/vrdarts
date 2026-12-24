@@ -1,0 +1,93 @@
+# Push a tag such as v1.1.0 and this tests, builds and publishes that version.
+# Installed games then offer it as an update. Pushes to main are tested and built, but not published.
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -sSfLO "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip"
+          curl -sSfLO "$base/Godot_v$GODOT_VERSION-stable_export_templates.tpz"
+          curl -sSfLO "$base/SHA512-SUMS.txt"
+          sha512sum --check --ignore-missing SHA512-SUMS.txt
+          unzip -q "Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          templates=~/.local/share/godot/export_templates/$GODOT_VERSION.stable
+          mkdir -p "$templates"
+          unzip -qj "Godot_v$GODOT_VERSION-stable_export_templates.tpz" -d "$templates" \
+            templates/version.txt templates/linux_release.arm64 \
+            templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe
+          rm Godot_v* SHA512-SUMS.txt
+
+      - name: Test and build
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version=""; fi
+          GODOT=~/godot/godot tools/build.sh $version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: build/release
+          compression-level: 0
+
+  update-on-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Let the real game update itself
+        run: python tests/windows_update.py release
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [build, update-on-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: build/release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A release made by hand on the website already exists. Then only add the files.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" build/release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" build/release/* --title "Frame Darts ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
