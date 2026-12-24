@@ -7,6 +7,11 @@ const PATH := "user://settings.cfg"
 var assist := 1
 ## 0 = automatic (eye level when seated), 1 = regulation 1.73 m, 2 = always eye level.
 var board_height := 0
+## Flight: 0 = flat, 1 = medium, 2 = high arc.
+var flight := 1
+## How the dart sits in the hand, in degrees: up, and towards the outside of the hand.
+var dart_up := 0
+var dart_out := 0
 var volume := 0.8
 var warmed_up := false
 var last_hand := 1
@@ -21,7 +26,7 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["assist", "board_height", "volume", "warmed_up", "last_hand", "gain", "yaw",
+const KEYS := ["assist", "board_height", "flight", "dart_up", "dart_out", "volume", "warmed_up", "last_hand", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 

@@ -53,6 +53,8 @@ end on a double or on anything.
   was accelerating hardest towards the board, not from the moment the trigger opened
   (`scripts/throw_model.gd`).
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
+- **Flight** sets how fast the dart travels and how high it arcs. **Dart up or down** and **Dart in or out**
+  turn the dart in your hand. None of these changes where you hit, so there's no need to tune again.
 - **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
 
 ## Updates
@@ -60,15 +62,17 @@ end on a double or on anything.
 The game looks for a newer release when it starts. If there is one, the menu shows **Update to ...**.
 One press downloads it, checks it and restarts the game. Settings and throw tuning are kept.
 
-To release a new version, push your changes to `main`, then a tag:
+To release a new version, push your changes to `main`. Then either open
+[a new release](https://github.com/saneDG/vrdarts/releases/new), type a new tag such as `v1.3.0` and
+press **Publish release**, or push the tag yourself:
 
 ```sh
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 GitHub then tests, builds and publishes it (`.github/workflows/release.yml`), and games offer it as
-soon as that has finished. If a test fails, nothing is published. The version comes from the tag, so there is
+soon as that has finished. If a test fails, no game files are published. The version comes from the tag, so there is
 no number to change in the code.
 
 ## Work on it

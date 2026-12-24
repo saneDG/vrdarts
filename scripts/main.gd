@@ -23,6 +23,7 @@ var state := MENU
 var hand := 1
 var armed := false
 var held: Dart
+var preview: Dart ## Shown in the free hand while the menu is open.
 var flying: Dart
 var stuck: Array[Dart] = []
 var timer := 0.0
@@ -83,7 +84,7 @@ func _begin() -> void:
 
 func _build_panels() -> void:
 	add_child(menu_panel)
-	menu_panel.setup(menu, Vector2i(1500, 940), Vector2(1.5, 0.94))
+	menu_panel.setup(menu, Vector2i(1500, 1000), Vector2(1.5, 1.0))
 	menu_panel.visible = false
 	pub.board.add_child(score_panel)
 	score_panel.setup(score, Vector2i(int(ScoreUi.W), int(ScoreUi.H)), Vector2(0.95, 1.15))
@@ -96,6 +97,10 @@ func _build_panels() -> void:
 	cursor.visible = false
 	banner = _wall_text(pub.board, 150, Vector3(0, 0.53, 0.02))
 	banner.text = ""
+	preview = Dart.new()
+	preview.build(FLIGHTS)
+	preview.visible = false
+	add_child(preview)
 	lost = _wall_text(pub.board, 80, Vector3(0, -0.56, 0.03))
 	lost.text = "Can't find your controllers.\nPick them up and press a button."
 	lost.modulate = MenuUi.ACCENT
@@ -162,11 +167,19 @@ func bull() -> Vector3:
 
 
 func _process(delta: float) -> void:
-	rig.dart_hand = -1 if menu_panel.visible or state == MENU else hand
+	if menu_panel.visible:
+		rig.dart_hand = 1 - ui_hand
+	else:
+		rig.dart_hand = -1 if state == MENU else hand
+	rig.dart_up = Settings.dart_up
+	rig.dart_out = Settings.dart_out
 	rig.tick(delta)
 	lost.visible = rig.hands_lost()
 	if menu_panel.visible:
 		_point_at_menu()
+		preview.visible = not rig.flat and rig.hands[1 - ui_hand].tracked
+		if preview.visible:
+			preview.global_transform = rig.hold(1 - ui_hand)
 	if held != null:
 		held.global_transform = rig.hold(hand)
 		held.visible = rig.flat or rig.hands[hand].tracked
@@ -220,6 +233,7 @@ func close_menu() -> void:
 	if not menu_panel.visible:
 		return
 	menu_panel.visible = false
+	preview.visible = false
 	menu_panel.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	cursor.visible = false
 	for i in 2:
@@ -369,7 +383,7 @@ func _on_released(h: int) -> void:
 	if e.is_empty():
 		return # Not a throw. The dart stays in the hand.
 	var v := ThrowModel.launch(e.velocity, e.position, bull(), Settings.gain[h], Settings.yaw[h],
-			Settings.pitch[h], Settings.assist)
+			Settings.pitch[h], Settings.assist, Settings.flight)
 	pending_raw = {"raw": e.velocity, "from": e.position}
 	rig.pulse(h, 0.6, 0.03)
 	launch_held(e.position, v, e.age)
@@ -381,7 +395,7 @@ func _throw_with_mouse() -> void:
 		return
 	var at := r[0] + r[1] * ((bull().z - r[0].z) / r[1].z) + Vector3(randfn(0, 0.008), randfn(0, 0.008), 0)
 	var from := rig.hold(1).origin
-	launch_held(from, ThrowModel.solve(from, at, 0.34), 0.0)
+	launch_held(from, ThrowModel.solve(from, at, [0.34, 0.42, 0.48][Settings.flight]), 0.0)
 
 
 func launch_held(from: Vector3, v: Vector3, age: float) -> void:

@@ -9,7 +9,10 @@ class_name ThrowModel
 const GRAVITY := 9.81
 ## From the balance point, where the dart is held, to its tip. The tip is what hits the board.
 const TIP := 0.066
+## Tuning is stored for this speed. The flight setting then slows the dart down and lifts its aim by
+## just as much as it needs, so changing the setting never calls for tuning again.
 const TARGET_SPEED := 6.8
+const FLIGHT_SPEED: Array[float] = [6.8, 5.6, 5.0]
 const HISTORY := 0.30
 const LOOKBACK := 0.17
 const CLIMB := 0.7
@@ -130,10 +133,14 @@ static func shape_speed(raw_speed: float, gain: float, assist: int) -> float:
 
 ## Applies calibration and assist. `bull` is the centre of the board face in world space.
 static func launch(raw: Vector3, from: Vector3, bull: Vector3, gain: float, yaw: float,
-		pitch: float, assist: int) -> Vector3:
-	var speed := shape_speed(raw.length(), gain, assist)
+		pitch: float, assist: int, flight := 0) -> Vector3:
+	var slow := FLIGHT_SPEED[flight] / TARGET_SPEED
+	var speed := shape_speed(raw.length(), gain, assist) * slow
 	var a := angles(raw)
-	var v := direction(a.x + yaw, clampf(a.y + pitch, -1.2, 1.2)) * speed
+	var lift := 0.0
+	if flight > 0:
+		lift = _tip_angles(from, bull, TARGET_SPEED * slow).y - _tip_angles(from, bull, TARGET_SPEED).y
+	var v := direction(a.x + yaw, clampf(a.y + pitch + lift, -1.2, 1.2)) * speed
 	var tip := from + v.normalized() * TIP
 	if assist > 0 and v.z < -0.5 and tip.z > bull.z:
 		var t := (bull.z - tip.z) / v.z
@@ -173,6 +180,12 @@ static func aim_angles(from: Vector3, to: Vector3, speed: float) -> Vector2:
 	return Vector2(atan2(d.x, -d.z), pitch)
 
 
+## The same for a dart held at `from`, whose tip is a little ahead.
+static func _tip_angles(from: Vector3, to: Vector3, speed: float) -> Vector2:
+	var a := aim_angles(from, to, speed)
+	return aim_angles(from + direction(a.x, a.y) * TIP, to, speed)
+
+
 ## Learns gain, yaw and pitch from warm-up throws at the bull.
 ## Each throw is {"raw": Vector3, "from": Vector3}. Medians keep one bad throw from mattering.
 static func calibrate(throws: Array, bull: Vector3) -> Dictionary:
@@ -184,8 +197,7 @@ static func calibrate(throws: Array, bull: Vector3) -> Dictionary:
 	var pitches: Array[float] = []
 	for t: Dictionary in throws:
 		var speed := shape_speed((t.raw as Vector3).length(), gain, 1)
-		var want := aim_angles(t.from, bull, speed)
-		want = aim_angles(t.from + direction(want.x, want.y) * TIP, bull, speed)
+		var want := _tip_angles(t.from, bull, speed)
 		var had := angles(t.raw)
 		yaws.append(want.x - had.x)
 		pitches.append(want.y - had.y)

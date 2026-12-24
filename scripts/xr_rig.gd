@@ -39,6 +39,9 @@ var start_override := Callable()
 
 ## The hand that shows only its dart, or -1. A controller in the same place would hide the dart.
 var dart_hand := -1
+## How the dart sits in the hand, in degrees. Main copies these from the settings.
+var dart_up := 0
+var dart_out := 0
 
 var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
@@ -158,7 +161,10 @@ func hold(hand: int) -> Transform3D:
 	if flat:
 		var at := camera.global_transform * Vector3(0.10, -0.12, -0.42)
 		return Transform3D(Dart.facing(ray(hand)[1]), at)
-	return hands[hand].aim.global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, HOLD_OFFSET)
+	# Turning the dart about its balance point changes how it looks and feels, not where it goes.
+	var outwards := deg_to_rad(dart_out) * (1.0 if hand == 0 else -1.0)
+	var turn := Basis(Vector3.UP, outwards) * Basis(Vector3.RIGHT, deg_to_rad(dart_up))
+	return hands[hand].aim.global_transform.orthonormalized() * Transform3D(turn, HOLD_OFFSET)
 
 
 ## [origin, direction] for pointing at menus.

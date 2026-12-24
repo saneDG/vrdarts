@@ -91,6 +91,8 @@ func _run() -> void:
 	check(main.menu_panel.visible, "menu opens at the start")
 	await shot("menu")
 
+	check(await press("+") and settings.dart_up == 5 and await press("5°") and settings.dart_up == 0, "dart angle buttons")
+	check(await press("High arc") and settings.flight == 2 and await press("Medium"), "flight buttons")
 	check(await press("501") and await press("Start game"), "menu buttons found")
 	check(not main.menu_panel.visible and main.rules.mode == "501" and main.rules.s.players.size() == 1, "501 starts")
 	await until(func() -> bool: return main.held != null)

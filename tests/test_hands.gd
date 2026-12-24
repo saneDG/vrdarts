@@ -129,8 +129,13 @@ func _run() -> void:
 	await frames(4)
 	check(main.playing and not main.menu_panel.visible, "start pressed with the laser")
 
-	for assist in 3:
+	# Changing the flight, or how the dart sits, must not need new tuning.
+	for combo: Array in [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 2, 0], [2, 1, 40]]:
+		var assist: int = combo[0]
 		settings.assist = assist
+		settings.flight = combo[1]
+		settings.dart_up = combo[2]
+		settings.dart_out = combo[2] / 2
 		var hits: Array[Vector2] = []
 		var on_board := 0
 		for i in 30:
@@ -145,7 +150,7 @@ func _run() -> void:
 		var spread := 0.0
 		for p in hits:
 			spread += p.distance_squared_to(mean) / hits.size()
-		print("      assist %d: %d of 30 on the board, centre %.0f mm off, spread %.0f mm" % [assist, on_board, mean.length() * 1000, sqrt(spread) * 1000])
+		print("      assist %d, flight %d, dart turned %d: %d of 30 on the board, centre %.0f mm off, spread %.0f mm" % [assist, combo[1], combo[2], on_board, mean.length() * 1000, sqrt(spread) * 1000])
 		check(on_board >= 28 and mean.length() < 0.02, "throws land where they were tuned to, assist %d" % assist)
 
 	# The other hand takes over just by squeezing.

@@ -84,7 +84,7 @@ func _ready() -> void:
 	left.add_child(modes)
 	_choices(modes, MatchRules.MODES, MatchRules.MODES.find(Settings.mode), func(i: int) -> void:
 		Settings.mode = MatchRules.MODES[i]
-		_sync(), 110)
+		_sync(), 100)
 	_blurb = _label("", 32, DIM)
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_blurb.custom_minimum_size.y = 42
@@ -92,17 +92,21 @@ func _ready() -> void:
 	left.add_child(_label("501 and 301", 34, DIM))
 	_finish_row = _row(left, "Finish on", ["A double", "Anything"], 0 if Settings.double_out else 1,
 			func(i: int) -> void: Settings.double_out = i == 0)
-	var hint := _label("Point a controller at a button and pull the trigger.", 32, DIM)
+	var hint := _label("Point a controller at a button and pull the trigger.\nYour other hand shows how the dart sits.", 32, DIM)
 	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
 	left.add_child(hint)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 16)
+	right.add_theme_constant_override("separation", 12)
 	body.add_child(right)
 	right.add_child(_label("Your throw", 34, DIM))
 	_row(right, "Aim assist", ["Off", "Light", "Strong"], Settings.assist,
 			func(i: int) -> void: Settings.assist = i)
+	_row(right, "Flight", ["Flat", "Medium", "High arc"], Settings.flight,
+			func(i: int) -> void: Settings.flight = i)
+	_stepper(right, "Dart up or down", "dart_up", 90)
+	_stepper(right, "Dart in or out", "dart_out", 60)
 	_wide(right, "Tune my throw (5 darts)", func() -> void: warm_up.emit())
 	right.add_child(_label("Room", 34, DIM))
 	_row(right, "Board", ["Auto", "1.73 m", "Eye level"], Settings.board_height, func(i: int) -> void:
@@ -111,7 +115,6 @@ func _ready() -> void:
 	_row(right, "Volume", ["Off", "Low", "Mid", "Full"], _volume_step(), func(i: int) -> void:
 		Settings.volume = [0.0, 0.25, 0.5, 0.8][i]
 		Settings.apply_volume())
-	_wide(right, "Stand me on the line", func() -> void: recentre.emit())
 
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 16)
@@ -126,6 +129,7 @@ func _ready() -> void:
 	for c: String in ["font_color", "font_hover_color", "font_pressed_color"]:
 		_start.add_theme_color_override(c, Color(0.09, 0.06, 0.02))
 	bottom.add_child(_start)
+	bottom.add_child(_button("Stand me on the line", func() -> void: recentre.emit()))
 	var leave := _button("Quit", func() -> void: quit.emit())
 	leave.custom_minimum_size.x = 170
 	bottom.add_child(leave)
@@ -226,6 +230,29 @@ func _row(parent: Control, text: String, names: Array, current: int, action: Cal
 	_choices(row, names, current, action)
 	parent.add_child(row)
 	return row
+
+
+## A value in degrees with buttons to lower and raise it. Pressing the value sets it back to 0.
+func _stepper(parent: Control, text: String, key: String, limit: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var l := _label(text, 34, INK)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(l)
+	var value := _button("%d°" % Settings.get(key), func() -> void: pass)
+	value.pressed.connect(func() -> void: _step(key, 0, limit, value))
+	var less := _button("−", func() -> void: _step(key, -5, limit, value))
+	var more := _button("+", func() -> void: _step(key, 5, limit, value))
+	for b: Button in [less, value, more]:
+		b.custom_minimum_size.x = 90
+		row.add_child(b)
+	value.custom_minimum_size.x = 120
+	parent.add_child(row)
+
+
+func _step(key: String, by: int, limit: int, value: Button) -> void:
+	Settings.set(key, clampi(Settings.get(key) + by, -limit, limit) if by != 0 else 0)
+	value.text = "%d°" % Settings.get(key)
 
 
 static func _box(color: Color, border := Color.TRANSPARENT) -> StyleBoxFlat:

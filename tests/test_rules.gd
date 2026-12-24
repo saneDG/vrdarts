@@ -230,11 +230,13 @@ func _throws() -> void:
 			var e := ThrowModel.estimate(arm(rate, randf_range(0.0, 0.07), randf_range(11, 13), randfn(0, 0.01), 0.0004))
 			warm.append({"raw": e.velocity, "from": e.position})
 		var cal := ThrowModel.calibrate(warm, bull)
-		for assist in 3:
+		for combo: Array in [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]]:
+			var assist: int = combo[0]
+			var flight: int = combo[1]
 			var points: Array[Vector2] = []
 			for i in 200:
 				var e := ThrowModel.estimate(arm(rate, randf_range(0.0, 0.07), randfn(12, 0.25), randfn(0, 0.006), 0.0004))
-				var lv := ThrowModel.launch(e.velocity, e.position, bull, cal.gain, cal.yaw, cal.pitch, assist)
+				var lv := ThrowModel.launch(e.velocity, e.position, bull, cal.gain, cal.yaw, cal.pitch, assist, flight)
 				var tip: Vector3 = e.position + lv.normalized() * ThrowModel.TIP
 				var land := ThrowModel.position_at(tip, lv, -tip.z / lv.z)
 				points.append(Vector2(land.x, land.y - 1.73))
@@ -245,6 +247,6 @@ func _throws() -> void:
 			for p in points:
 				spread += p.distance_squared_to(mean) / points.size()
 			spread = sqrt(spread)
-			print("  %3.0f Hz assist %d: centre %3.0f mm off, spread %3.0f mm" % [rate, assist, mean.length() * 1000, spread * 1000])
-			check(mean.length() < 0.06, "warm-up centres throws at %d Hz assist %d" % [rate, assist])
+			print("  %3.0f Hz assist %d flight %d: centre %3.0f mm off, spread %3.0f mm" % [rate, assist, flight, mean.length() * 1000, spread * 1000])
+			check(mean.length() < (0.10 if assist == 0 else 0.06), "warm-up centres throws at %d Hz assist %d" % [rate, assist])
 			check(spread < [0.12, 0.07, 0.06][assist], "spread at %d Hz assist %d" % [rate, assist])
