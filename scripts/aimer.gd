@@ -3,15 +3,21 @@ extends Node3D
 ## Fun aiming. Point the dart at the board and a marker shows where it will go. Holding it there for
 ## a moment locks the marker, and the throw then only has to be a throw.
 ##
+## It also keeps the dart itself steady. Fingers turn a real dart while the arm swings, so that it
+## keeps facing the board. A controller can't do that, so the game does.
+##
 ## It belongs to the board: x and y are positions on its face.
 
 const DWELL := 0.18 ## Seconds of steady pointing that lock the marker.
+const TURN := 16.0 ## How quickly the dart turns to where it should point.
 const STEADY := 0.030 ## How far the marker may wander meanwhile, in metres.
 const REACH := 0.30 ## Pointing further than this from the bull is not aiming at the board.
 const STILL := 0.55 ## A hand faster than this, in m/s, is throwing and not aiming.
 
 var locked := false
 var target := Vector2.ZERO
+## Steadies the dart without showing the marker, for the more realistic ways of aiming.
+var quiet := false
 
 var _point := Vector2.ZERO
 var _anchor := Vector2.ZERO
@@ -21,6 +27,8 @@ var _last := Vector3.INF
 var _time := 0.0
 var _ring: MeshInstance3D
 var _dot: MeshInstance3D
+var _facing := Quaternion.IDENTITY
+var _fresh := true
 var _material: StandardMaterial3D
 
 
@@ -47,6 +55,7 @@ func reset() -> void:
 	_steady = 0.0
 	_seen = false
 	_last = Vector3.INF
+	_fresh = true
 	visible = false
 
 
@@ -92,13 +101,28 @@ func lock_now() -> void:
 		target = _point
 
 
+## Which way the dart should face, seen from the board. `raw` is how the controller holds it.
+func steady(raw: Transform3D, delta: float) -> Basis:
+	var want := raw.basis.orthonormalized().get_rotation_quaternion()
+	if locked or _seen:
+		var at := target if locked else _point
+		want = Dart.facing(Vector3(at.x, at.y, 0.0) - raw.origin).get_rotation_quaternion()
+	_facing = want if _fresh else _facing.slerp(want, 1.0 - exp(-delta * TURN))
+	_fresh = false
+	return Basis(_facing)
+
+
 func _show() -> void:
-	visible = locked or _seen
+	visible = (locked or _seen) and not quiet
 	if not visible:
 		return
-	var at := target if locked and not _seen else _point
+	# Once locked, the marker stays until the dart points steadily somewhere else. Tipping the hand
+	# back for the throw only sweeps past, so it changes nothing.
+	var at := target if locked else _point
+	if position != Vector3.ZERO:
+		at = at.lerp(Vector2(position.x, position.y), 0.5)
 	position = Vector3(at.x, at.y, 0.004)
-	var on := locked and at.distance_to(target) < 0.02
+	var on := locked
 	_material.albedo_color = Color(0.35, 1.0, 0.75) if on else Color(1.0, 0.95, 0.8)
 	var size := (1.0 + 0.06 * sin(_time * 7.0)) if on else 1.7
 	_ring.scale = Vector3.ONE * size

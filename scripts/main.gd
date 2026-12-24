@@ -283,13 +283,16 @@ func _take() -> void:
 
 
 func _tick_aim(delta: float) -> void:
-	if held == null or rig.flat or Settings.aiming != 3 or state != THROW or not held.visible:
+	if held == null or rig.flat or not held.visible:
 		aimer.reset()
 		return
 	var was := aimer.locked
-	var t := pub.board.global_transform.affine_inverse() * held.global_transform
-	aimer.track(t.origin, -t.basis.z.normalized(), delta)
-	if aimer.locked and not was:
+	aimer.quiet = Settings.aiming != 3 or state != THROW
+	var room := pub.board.global_transform
+	var raw := room.affine_inverse() * held.global_transform # Still as the controller holds it.
+	aimer.track(raw.origin, -raw.basis.z.normalized(), delta)
+	held.global_basis = room.basis * aimer.steady(raw, delta)
+	if aimer.locked and not was and not aimer.quiet:
 		rig.pulse(hand, 0.15, 0.01)
 
 

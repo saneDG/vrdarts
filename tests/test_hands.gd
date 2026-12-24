@@ -205,6 +205,8 @@ func _fun() -> void:
 	var good := 0
 	var beds: Array[Vector2i] = [Vector2i(20, 3), Vector2i(19, 3), Vector2i(25, 2), Vector2i(6, 2), Vector2i(11, 3)]
 	var far := 0.0
+	var tipped := 0.0
+	var turned := 0.0
 	for n in 30:
 		await until(func() -> bool: return main.held != null)
 		var bed := beds[n % 5]
@@ -229,6 +231,10 @@ func _fun() -> void:
 		for i in 8:
 			aim_pose(1, from, Basis(Vector3.RIGHT, tip))
 			await process_frame
+		var dart: Vector3 = -main.held.global_basis.z
+		var off := rad_to_deg(dart.angle_to(goal - main.held.global_position))
+		tipped = maxf(tipped, rad_to_deg(tip))
+		turned = maxf(turned, off)
 		var way := Vector3(randfn(0, 0.12), randfn(0.1, 0.12), -1).normalized()
 		var t := -0.12
 		var top := randf_range(2.0, 4.5)
@@ -244,6 +250,8 @@ func _fun() -> void:
 		far = maxf(far, d.hit.distance_to(BoardMath.target_point(bed)))
 		good += int(d.bed == bed)
 	print("      fun: %d of 30 in the very bed aimed at, worst %.0f mm off" % [good, far * 1000])
+	print("      controller tipped up to %.0f degrees, dart stayed within %.1f degrees of the target" % [tipped, turned])
+	check(turned < 3.0, "the dart keeps facing the target while the hand swings")
 	check(good >= 15 and far < 0.03, "wild throws still go to the marker")
 
 

@@ -53,7 +53,8 @@ end on a double or on anything.
 - **Drawing** should stay on *Safe*. *Fast* and *Foveated* are experiments; foveation showed green flashes on a
   real Steam Frame.
 - **Aiming** is on *Fun* at first: point the dart at the board and a ring shows where it will go. It turns green
-  when it has locked, and then you just throw. *Real*, *Light* and *Strong* go by the movement of your hand
+  when it has locked, and then you just throw. The dart keeps facing the target in your hand while the
+  controller tips back and forth. *Real*, *Light* and *Strong* go by the movement of your hand
   instead, with none, a little or a lot of help.
 
 ## Updates
