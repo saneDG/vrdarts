@@ -47,8 +47,10 @@ end on a double or on anything.
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
 - **Flight** sets how fast the dart travels and how high it arcs. **Dart up or down** and **Dart in or out**
   turn the dart in your hand. None of these changes where you hit, so there's no need to tune again.
-- **Picture** draws at the resolution of the headset's screens or above. If frames arrive late, the game
-  lowers it by itself.
+- **Picture** draws at 1728, 2592 or 3240 pixels across per eye. The screens have 2160, but the lenses enlarge
+  the middle, so more than that still helps. **Foveation** uses the headset's eye tracking to draw in full
+  detail where you look and in less detail around it. If frames arrive late, the game uses stronger foveation
+  and then lowers the resolution by itself. The menu shows what is really being drawn.
 - **Aim assist** evens out your speed and nudges near misses. *Off* does neither.
 
 ## Updates
@@ -87,6 +89,7 @@ tools/build.sh 1.2.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `tools/make_action_map.gd` | Controller bindings |
 | `tools/make_assets.py` | Makes every texture and sound |
 | `scripts/updater.gd` | Updates from inside the game |
+| `scripts/split_pass.gd` | Needed for speed and foveation on the Steam Frame with Godot 4.7.2 |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.

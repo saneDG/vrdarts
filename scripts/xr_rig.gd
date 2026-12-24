@@ -13,7 +13,10 @@ signal session_ready
 const STAND_Z := 2.26 ## Where the head goes: a little over the line, as when leaning in to throw.
 const PRESS := 0.55
 const HOLD_OFFSET := Vector3(0.0, 0.010, -0.035)
-const PICTURE: Array[float] = [0.0, 2160.0, 2700.0] ## Pixels across, per eye.
+## Pixels across, per eye. The first is what the Steam Frame gives games by default. Its screens have
+## 2160, but the lenses enlarge the middle, so a sharp middle takes more than that.
+const PICTURE: Array[float] = [1728.0, 2592.0, 3240.0]
+const FOVEATION: Array[int] = [0, 1, 3] ## Off, light, strong: levels of XR_FB_foveation.
 const MOVE_SPEED := 0.7
 
 
@@ -48,7 +51,9 @@ var dart_out := 0
 var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
 var _picture := 0
-var _scale := 1.0
+var _foveation := 0
+var _width := 1728.0
+var _rate := 0.0
 var _settle := 5.0
 var _frames := 0
 var _since := 0.0
@@ -79,6 +84,8 @@ func start() -> void:
 
 func _start_xr() -> void:
 	get_viewport().use_xr = true
+	camera.compositor = Compositor.new()
+	camera.compositor.compositor_effects = [SplitPass.new()]
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	_api = OpenXRAPIExtension.new()
@@ -127,7 +134,7 @@ func _on_session_begun() -> void:
 			best = r
 	if best > rate:
 		xr.display_refresh_rate = best
-	set_picture(_picture)
+	_apply_picture()
 	print("OpenXR refresh rate: %s Hz, chosen from %s" % [best, xr.get_available_display_refresh_rates()])
 
 
@@ -236,31 +243,58 @@ func tick(delta: float) -> void:
 	_move(delta)
 
 
-## How sharply to draw: 0 is what the headset suggests, which on the Steam Frame is well below its
-## screens. 1 matches the screens, and 2 also makes up for the lens, which enlarges the middle.
-func set_picture(level: int) -> void:
-	_picture = level
+## Picture is an index into PICTURE. Foveation is one into FOVEATION: it draws in full detail where
+## you look and in less detail around it, which pays for the higher resolution.
+func set_picture(picture: int, foveation: int) -> void:
+	_picture = picture
+	_foveation = foveation
+	_width = PICTURE[picture]
+	_apply_picture()
+
+
+func _apply_picture() -> void:
 	if flat or xr == null or not xr.is_initialized():
 		return
-	var suggested := xr.get_render_target_size().x / xr.render_target_size_multiplier
-	if suggested < 1.0:
-		return
-	_scale = clampf(PICTURE[level] / suggested, 1.0, 2.0)
-	_apply_scale()
-
-
-func _apply_scale() -> void:
-	xr.render_target_size_multiplier = _scale
-	_settle = 5.0
+	_settle = 4.0
 	_slow = 0
 	_frames = 0
-	print("Picture: %s pixels per eye" % xr.get_render_target_size())
+	var suggested := xr.get_render_target_size().x / xr.render_target_size_multiplier
+	if suggested >= 1.0:
+		xr.render_target_size_multiplier = clampf(_width / suggested, 0.5, 2.0)
+	var level := FOVEATION[_foveation]
+	if xr.is_foveation_supported():
+		if level > 0:
+			xr.foveation_level = level
+		var mode := Viewport.VRS_XR if level > 0 else Viewport.VRS_DISABLED
+		if get_viewport().vrs_mode != mode:
+			get_viewport().vrs_mode = mode
+	print("Picture: %s per eye, foveation %d (%s, %s)" % [xr.get_render_target_size(), level,
+			"supported" if xr.is_foveation_supported() else "not supported",
+			"follows the eyes" if xr.is_eye_gaze_interaction_supported() else "fixed"])
 
 
-## A smooth picture matters more than a sharp one. When frames keep arriving late, this draws a
-## little less sharply.
+## What is really being drawn, for the menu.
+func picture_status() -> String:
+	if flat or xr == null:
+		return ""
+	var size := xr.get_render_target_size()
+	var text := "Drawing %d × %d per eye" % [size.x, size.y]
+	if _rate > 0.0:
+		text += ", %d of %d frames a second" % [roundi(_rate), roundi(xr.display_refresh_rate)]
+	if FOVEATION[_foveation] > 0:
+		if not xr.is_foveation_supported():
+			text += ", no foveation here"
+		else:
+			text += ", sharpest where you look" if xr.is_eye_gaze_interaction_supported() else ", sharpest in the middle"
+	if _width < PICTURE[_picture]:
+		text += ". Lowered to stay smooth"
+	return text
+
+
+## A smooth picture matters more than a sharp one. When frames keep arriving late, this first uses
+## stronger foveation and then draws a little less sharply.
 func _watch_speed(now: float, delta: float) -> void:
-	if xr == null or _scale <= 1.0 or not focused:
+	if xr == null or not focused:
 		_frames = 0
 		return
 	_settle -= delta
@@ -271,13 +305,19 @@ func _watch_speed(now: float, delta: float) -> void:
 	_frames += 1
 	if now - _since < 2.0:
 		return
-	var rate := (_frames - 1) / (now - _since)
+	_rate = (_frames - 1) / (now - _since)
 	_frames = 0
-	_slow = _slow + 1 if xr.display_refresh_rate > 1.0 and rate < xr.display_refresh_rate * 0.88 else 0
-	if _slow >= 2:
-		_scale = maxf(_scale * 0.87, 1.0)
-		print("Only %.0f frames a second, so drawing less sharply." % rate)
-		_apply_scale()
+	_slow = _slow + 1 if xr.display_refresh_rate > 1.0 and _rate < xr.display_refresh_rate * 0.88 else 0
+	if _slow < 2:
+		return
+	if _foveation > 0 and _foveation < FOVEATION.size() - 1 and xr.is_foveation_supported():
+		_foveation = FOVEATION.size() - 1
+	elif _width > PICTURE[0]:
+		_width = maxf(_width * 0.88, PICTURE[0])
+	else:
+		return
+	print("Only %.0f of %.0f frames a second, so drawing less." % [_rate, xr.display_refresh_rate])
+	_apply_picture()
 
 
 ## True when no controller has been tracked for a while.

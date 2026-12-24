@@ -34,6 +34,7 @@ var _blurb: Label
 var _resume: Button
 var _version: Label
 var _update: Button
+var _status: Label
 var _start: Button
 var _finish_row: Control
 var _hand_row: Control
@@ -103,6 +104,10 @@ func _ready() -> void:
 	var hint := _label("Point a controller at a button and pull the trigger.\nYour other hand shows how the dart sits.", 32, DIM)
 	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
 	left.add_child(hint)
+	_status = _label("", 28, DIM)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size.y = 76
+	left.add_child(_status)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -122,6 +127,9 @@ func _ready() -> void:
 		height_changed.emit())
 	_row(right, "Picture", ["Normal", "Sharp", "Sharpest"], Settings.picture, func(i: int) -> void:
 		Settings.picture = i
+		picture_changed.emit())
+	_row(right, "Foveation", ["Off", "Light", "Strong"], Settings.foveation, func(i: int) -> void:
+		Settings.foveation = i
 		picture_changed.emit())
 	_row(right, "Volume", ["Off", "Low", "Mid", "Full"], _volume_step(), func(i: int) -> void:
 		Settings.volume = [0.0, 0.25, 0.5, 0.8][i]
@@ -153,6 +161,11 @@ func open(headline: String, can_resume: bool, again: bool) -> void:
 	(_hand_row.find_children("*", "Button", true, false)[Settings.last_hand] as Button).button_pressed = true
 	_resume.visible = can_resume
 	_start.text = "Play again" if again else ("Start new game" if can_resume else "Start game")
+
+
+func show_status(text: String) -> void:
+	if _status.text != text:
+		_status.text = text
 
 
 func show_update(updater: Updater) -> void:
