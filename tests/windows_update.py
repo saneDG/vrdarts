@@ -44,9 +44,17 @@ def main():
     except subprocess.TimeoutExpired:
         first.kill()
         code = "still running"
-    time.sleep(12)  # The new version starts and, after five seconds, clears away the old files.
+    # The new version starts and, after five seconds, clears away the old files. The first start of a
+    # new program can be slow while Windows scans it.
+    begun = time.monotonic()
+    while list(game.glob("*.old")) and time.monotonic() - begun < 90:
+        time.sleep(1)
+    print(f"waited {time.monotonic() - begun:.0f} s for the new version")
     print("first run ended with", code)
-    print(log.read_text(errors="replace") if log.exists() else "no log")
+    for path in sorted(work.glob("log*")):
+        print(path.name, path.read_text(errors="replace"), sep="\n")
+    print(subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process -Filter \"Name='FrameDarts.exe'\" | "
+                          "Select-Object -Expand CommandLine"], capture_output=True, text=True).stdout)
     print("files:", sorted(p.name for p in game.iterdir()))
     ok = code == 0
     for f in info["platforms"]["windows"]:
