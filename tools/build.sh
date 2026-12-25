@@ -17,7 +17,7 @@ trap 'cp /tmp/project.godot.$$ project.godot; rm -f /tmp/project.godot.$$' EXIT
 sed -i "s/^config\/version=.*/config\/version=\"$version\"/" project.godot
 
 rm -rf build
-mkdir -p build/steam-frame build/dist
+mkdir -p build/steam-frame build/windows build/dist
 engine --import
 engine -s tests/test_rules.gd
 engine -s tests/test_aimer.gd
@@ -26,9 +26,11 @@ engine --fixed-fps 90 -s tests/test_hands.gd
 engine --fixed-fps 36 -s tests/test_hands.gd -- 36
 engine -s tests/test_updater.gd
 engine --export-release "Steam Frame"
+engine --export-release "Windows"
 cp steamframe/launch.sh steamframe/install.py vrpreferences.json build/steam-frame/
 chmod 755 build/steam-frame/launch.sh build/steam-frame/install.py build/steam-frame/frame-darts.arm64
 tar -C build --transform 's/^steam-frame/frame-darts/' --owner=0 --group=0 \
 	-czf build/dist/frame-darts-steam-frame.tar.gz steam-frame
+(cd build/windows && zip -qr ../dist/frame-darts-windows.zip .)
 python3 tools/make_update.py "$version"
 ls -l build/release

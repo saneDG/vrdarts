@@ -1,6 +1,6 @@
 # Frame Darts
 
-Solo VR darts for the Steam Frame, in a tavern hall under the night sky. You throw, the regulars cheer, and the
+Solo VR darts for the Steam Frame and PC VR, in a tavern hall under the night sky. You throw, the regulars cheer, and the
 game keeps score.
 Made with Godot 4.7.2 and OpenXR.
 
@@ -17,6 +17,21 @@ Made with Godot 4.7.2 and OpenXR.
 If the installer can't reach Steam, use Valve's SteamOS Devkit Client from your PC instead: pair the
 headset, choose **Title Upload**, pick the extracted folder, set the start command to `./launch.sh`
 and the runtime to Steam Linux Runtime ARM64.
+
+## Play from a Windows PC
+
+The PC draws the game and streams it to the headset, so it can be sharper than on the headset alone.
+
+1. Install Steam and SteamVR on the PC, and sign in to the same Steam account as on the headset.
+2. Plug the headset's wireless adapter into the PC, preferably into a USB 3 port. Start SteamVR, let it
+   install the driver, and type the code it shows into the headset. This is only needed once.
+3. Download and extract
+   [frame-darts-windows.zip](https://github.com/saneDG/vrdarts/releases/latest/download/frame-darts-windows.zip).
+4. In the headset's Steam menu, press the name of your PC. SteamVR starts there and the headset connects.
+5. Start `FrameDarts.exe` on the PC. Windows may warn about an unknown publisher, because the game isn't signed.
+
+If the game opens as a flat window, close it and check in SteamVR that it is the active OpenXR runtime
+(Settings > OpenXR), then start the game again while the headset is connected.
 
 ## Controls
 
@@ -41,8 +56,8 @@ end on a double or on anything.
 ## The hall
 
 A radio stands on a barrel to the right of the line. Touch its keys to change the track or turn it off, or pull
-the trigger next to them. Hold the trigger on the knob and turn your hand for the volume. The menu has a
-**Radio** setting too. The regulars watch your darts and have opinions about them.
+the trigger next to them. Hold the trigger on the knob and turn your hand for the volume. The menu has
+settings for **Radio** and **Tavern** sounds too. The regulars watch your darts and have opinions about them.
 
 ## How a throw works
 
@@ -54,8 +69,7 @@ the trigger next to them. Hold the trigger on the knob and turn your hand for th
 - After that the dart flies under normal gravity, and its path is exact at any frame rate.
 - **Flight** sets how fast the dart travels and how high it arcs. **Dart up or down** and **Dart in or out**
   turn the dart in your hand. None of these changes where you hit, so there's no need to tune again.
-- **Picture** draws at 1728, 2160 or 2700 pixels across per eye. If frames arrive late, the game lowers it by
-  itself. The menu shows what is really being drawn.
+- **Picture** draws at 1728, 2160 or 2700 pixels across per eye. The game never lowers it by itself. The menu shows what is really being drawn.
 - **Drawing** should stay on *Safe*. *Fast* and *Foveated* are experiments; foveation showed green flashes on a
   real Steam Frame.
 - **Aiming** is on *Fun* at first. Hold the trigger and point at the board until the ring turns green. The ring
@@ -105,11 +119,12 @@ tools/build.sh 1.2.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `scripts/aimer.gd` | Fun aiming |
 | `scripts/crowd.gd`, `sparks.gd` | The regulars, sparks and fireworks |
 | `scripts/radio.gd`, `ambience.gd` | The radio, and the sounds of the hall |
+| `tools/import_audio.py` | Prepares the licensed music and hall sounds |
 | `tools/import_kaykit.py` | Copies and slims the KayKit models |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.
 
-The characters and props are from the KayKit packs by [Kay Lousberg](https://www.kaylousberg.com), CC0. The music and
-many sounds were made for this game with the FluidR3 GM instruments by Frank Wen (MIT). The font is
+The characters and props are from the KayKit packs by [Kay Lousberg](https://www.kaylousberg.com), CC0. Music and hall sounds are
+listed with their licences in [CREDITS.txt](assets/music/CREDITS.txt). The font is
 Barlow Condensed, under the licence in `assets/fonts/OFL.txt`. Godot Engine is MIT licensed.

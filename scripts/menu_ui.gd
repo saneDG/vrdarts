@@ -107,6 +107,10 @@ func _ready() -> void:
 		Settings.music_volume = [0.0, 0.3, 0.5, 0.8][i]
 		Settings.apply_volume()
 		music_changed.emit())
+	_row(left, "Tavern", ["Off", "Low", "Mid", "Full"], 0 if Settings.hall_volume < 0.1 else (1 if Settings.hall_volume < 0.5 else (2 if Settings.hall_volume < 0.8 else 3)),
+			func(i: int) -> void:
+		Settings.hall_volume = [0.0, 0.4, 0.6, 1.0][i]
+		Settings.apply_volume())
 	var hint := _label("Point a controller at a button and pull the trigger.\nYour other hand shows how the dart sits.", 32, DIM)
 	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
 	left.add_child(hint)

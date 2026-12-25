@@ -103,7 +103,7 @@ func _begin() -> void:
 
 func _build_panels() -> void:
 	add_child(menu_panel)
-	menu_panel.setup(menu, Vector2i(1500, 1190), Vector2(1.5, 1.19))
+	menu_panel.setup(menu, Vector2i(1500, 1260), Vector2(1.5, 1.26))
 	menu_panel.visible = false
 	pub.board.add_child(score_panel)
 	score_panel.setup(score, Vector2i(int(ScoreUi.W), int(ScoreUi.H)), Vector2(0.95, 1.15))

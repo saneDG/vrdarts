@@ -56,12 +56,10 @@ var _models: Array[OpenXRRenderModelManager] = []
 var _clock := 0.0
 var _picture := 0
 var _drawing := SAFE
-var _width := 1728.0
 var _rate := 0.0
 var _settle := 5.0
 var _frames := 0
 var _since := 0.0
-var _slow := 0
 var _api: OpenXRAPIExtension
 var _placed := false
 var _place_wait := 0.0
@@ -249,7 +247,6 @@ func tick(delta: float) -> void:
 func set_picture(picture: int, drawing: int) -> void:
 	_picture = picture
 	_drawing = drawing
-	_width = PICTURE[picture]
 	_apply_picture()
 
 
@@ -257,7 +254,6 @@ func _apply_picture() -> void:
 	if flat or xr == null or not xr.is_initialized():
 		return
 	_settle = 2.0
-	_slow = 0
 	_frames = 0
 	var foveated := _drawing == FOVEATED and xr.is_foveation_supported()
 	# Safe leaves Godot's drawing completely alone. The other two are still being tried out.
@@ -274,8 +270,8 @@ func _apply_picture() -> void:
 	if get_viewport().vrs_mode != mode:
 		get_viewport().vrs_mode = mode
 	var suggested := xr.get_render_target_size().x / xr.render_target_size_multiplier
-	if suggested >= 1.0:
-		var scale_now := clampf(_width / suggested, 0.5, 2.0)
+	if suggested >= 1.0: # On a PC, SteamVR's own resolution is the least it draws.
+		var scale_now := clampf(PICTURE[_picture] / suggested, 0.5 if OS.has_feature("arm64") else 1.0, 2.0)
 		if remake and is_equal_approx(scale_now, xr.render_target_size_multiplier):
 			scale_now *= 0.99 # The headset's images only take on foveation when they are made again.
 		xr.render_target_size_multiplier = scale_now
@@ -295,13 +291,10 @@ func picture_status() -> String:
 			text += ", no foveation here"
 		else:
 			text += ", sharpest where you look" if xr.is_eye_gaze_interaction_supported() else ", sharpest in the middle"
-	if _width < PICTURE[_picture]:
-		text += ". Lowered to stay smooth"
 	return text
 
 
-## A smooth picture matters more than a sharp one. When frames keep arriving late, this draws a
-## little less sharply.
+## Counts the frames for the menu. The picture always stays as sharp as the player chose.
 func _watch_speed(now: float, delta: float) -> void:
 	if xr == null or not focused:
 		_frames = 0
@@ -312,20 +305,9 @@ func _watch_speed(now: float, delta: float) -> void:
 	if _frames == 0:
 		_since = now
 	_frames += 1
-	if now - _since < 1.0:
-		return
-	_rate = (_frames - 1) / (now - _since)
-	_frames = 0
-	var full := xr.display_refresh_rate if xr.display_refresh_rate > 1.0 else 72.0
-	_slow = _slow + 1 if _rate < full * 0.88 else 0
-	if _slow < 2:
-		return
-	if _width <= PICTURE[0]:
-		return
-	# A headset that misses its beat drops to half the frames, so there is a long way to go.
-	_width = maxf(_width * (0.80 if _rate < full * 0.7 else 0.88), PICTURE[0])
-	print("Only %.0f of %.0f frames a second, so drawing less." % [_rate, full])
-	_apply_picture()
+	if now - _since >= 1.0:
+		_rate = (_frames - 1) / (now - _since)
+		_frames = 0
 
 
 ## True when no controller has been tracked for a while.

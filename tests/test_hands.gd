@@ -372,7 +372,7 @@ func _radio() -> void:
 	pose(0, at.call(next + Vector3(0, 0.12, 0)))
 	await frames(5)
 	await until(func() -> bool: return radio.music.playing, 200)
-	check(radio.music.playing and "moon" in radio.music.stream.resource_path, "and the new track plays")
+	check(radio.music.playing and "night_town" in radio.music.stream.resource_path, "and the new track plays")
 	pose(0, at.call(Vector3(-0.075, 0.26, 0.002)))
 	await frames(3)
 	trackers[0].set_input(&"trigger", 1.0)

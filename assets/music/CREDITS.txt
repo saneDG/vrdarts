@@ -1,3 +1,29 @@
-The music was composed for this game by tools/make_music.py.
-It is played with the FluidR3 GM instruments, copyright (c) 2000-2002, 2008 Frank Wen,
-released under the MIT licence.
+Music on the radio
+==================
+
+Spinning Tavern      Jonathan Shaw (InspectorJ), www.jshaw.co.uk
+                     CC BY 3.0  https://opengameart.org/node/98041
+Night Town           Angus Macnaughton
+                     CC BY 4.0  https://opengameart.org/node/88304
+Tavern in the Mist   Wildfire Games, from 0 A.D., http://www.wildfiregames.com/
+Mountain Idyll       CC BY-SA 3.0  http://creativecommons.org/licenses/by-sa/3.0/
+Sylvan Waltz         Otto Halmén
+                     OGA BY 3.0  https://opengameart.org/node/39388
+King's Feast         RandomMind
+                     CC0  https://opengameart.org/node/88287
+
+These were brought to the same loudness, faded at the ends and compressed again by
+tools/import_audio.py. The two pieces from 0 A.D. stay under CC BY-SA 3.0 in this form.
+Licences: https://creativecommons.org/licenses/by/3.0/  https://creativecommons.org/licenses/by/4.0/
+          https://static.opengameart.org/OGA-BY-3.0.txt
+
+Hearthlight, Moon over the Hall, The Mage's Waltz, Northern Lights and Last Round were composed for
+this game by tools/make_music.py. They are played with the FluidR3 GM instruments, copyright (c)
+2000-2002, 2008 Frank Wen, released under the MIT licence.
+
+Sounds of the hall
+==================
+
+Fireplace            ezwa, public domain           https://soundbible.com/1543-Fireplace.html
+Restaurant           stephan, public domain        https://soundbible.com/1664-Restaurant-Ambiance.html
+Crickets at night    Lisa Redfern, public domain   https://soundbible.com/2083-Crickets-Chirping-At-Night.html

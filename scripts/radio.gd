@@ -9,12 +9,19 @@ signal touched(hand: int, strength: float)
 
 const BOLD := preload("res://assets/fonts/barlow-condensed-latin-700-normal.woff2")
 const MEDIUM := preload("res://assets/fonts/barlow-condensed-latin-500-normal.woff2")
+## Title, file and composer. Licences are in assets/music/CREDITS.txt.
 const TRACKS := [
-	["Hearthlight", "hearthlight"],
-	["Moon over the Hall", "moon_over_the_hall"],
-	["The Mage's Waltz", "the_mages_waltz"],
-	["Northern Lights", "northern_lights"],
-	["Last Round", "last_round"],
+	["Spinning Tavern", "spinning_tavern", "Jonathan Shaw"],
+	["Night Town", "night_town", "Angus Macnaughton"],
+	["Tavern in the Mist", "tavern_in_the_mist", "Wildfire Games"],
+	["Mountain Idyll", "mountain_idyll", "Wildfire Games"],
+	["Sylvan Waltz", "sylvan_waltz", "Otto Halmén"],
+	["King's Feast", "kings_feast", "RandomMind"],
+	["Hearthlight", "hearthlight", "Frame Darts"],
+	["Moon over the Hall", "moon_over_the_hall", "Frame Darts"],
+	["The Mage's Waltz", "the_mages_waltz", "Frame Darts"],
+	["Northern Lights", "northern_lights", "Frame Darts"],
+	["Last Round", "last_round", "Frame Darts"],
 ]
 const SIZE := Vector3(0.34, 0.20, 0.13)
 const KEY := Vector3(0.062, 0.020, 0.046)
@@ -29,6 +36,7 @@ var _keys: Array[Dictionary] = []
 var _knob := Node3D.new()
 var _needle: MeshInstance3D
 var _title: Label3D
+var _composer: Label3D
 var _dial: StandardMaterial3D
 var _held_by := -1
 var _grip := 0.0
@@ -86,6 +94,7 @@ func refresh() -> void:
 	var on: bool = _settings.music_on
 	var track: int = clampi(_settings.music_track, 0, TRACKS.size() - 1)
 	_title.text = TRACKS[track][0] if on else "Off"
+	_composer.text = "by " + TRACKS[track][2] if on else ""
 	_title.modulate = Color(0.16, 0.07, 0.02) if on else Color(0.55, 0.45, 0.35)
 	_dial.albedo_color = Color(1.0, 0.76, 0.40) if on else Color(0.12, 0.09, 0.07)
 	_knob.rotation.z = (0.5 - _settings.music_volume) * 2.0 * KNOB_TURN
@@ -228,6 +237,7 @@ func _build() -> void:
 	Pub.add_mesh(_knob, Pub.cylinder(0.018, 0.018, 0.003, 32), dark, Vector3(0, 0, 0.012), Vector3(PI / 2, 0, 0))
 	Pub.add_mesh(_knob, Pub.box(Vector3(0.0035, 0.014, 0.003)), Pub.lit(Color(1.0, 0.85, 0.55)), Vector3(0, 0.010, 0.0135))
 	_word("Volume", Vector3(0.036, 0.062, front + 0.001), 0.00016)
+	_composer = _word("", Vector3(0.060, 0.1085, front + 0.001), 0.00013)
 	# Keys in the lid.
 	Pub.add_mesh(self, Pub.box(Vector3(0.232, 0.004, 0.058)), dark, Vector3(0, SIZE.y - 0.0008, 0.002))
 	_key(-0.075, "back", func() -> void: step(-1))
@@ -235,7 +245,7 @@ func _build() -> void:
 	_key(0.075, "on", func() -> void: step(1))
 
 
-func _word(text: String, pos: Vector3, size: float) -> void:
+func _word(text: String, pos: Vector3, size: float) -> Label3D:
 	var l := Label3D.new()
 	l.font = MEDIUM
 	l.font_size = 96
@@ -246,6 +256,7 @@ func _word(text: String, pos: Vector3, size: float) -> void:
 	l.position = pos
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	add_child(l)
+	return l
 
 
 func _key(x: float, sign_id: String, action: Callable) -> void:

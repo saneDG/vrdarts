@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 # Must match FILES in scripts/updater.gd.
 FILES = {
+    "windows": ["FrameDarts.exe", "FrameDarts.pck"],
     "steam-frame": ["frame-darts.arm64", "frame-darts.pck", "launch.sh", "vrpreferences.json"],
 }
 
@@ -30,8 +31,8 @@ def main():
             data = source.read_bytes()
             platforms[platform].append({"name": name, "asset": asset, "size": len(data),
                                         "sha256": hashlib.sha256(data).hexdigest()})
-    archive = "frame-darts-steam-frame.tar.gz"
-    shutil.copyfile(BUILD / "dist" / archive, out / archive)
+    for archive in ("frame-darts-steam-frame.tar.gz", "frame-darts-windows.zip"):
+        shutil.copyfile(BUILD / "dist" / archive, out / archive)
     (out / "update.json").write_text(json.dumps({"version": version, "platforms": platforms}, indent=1) + "\n")
     print(f"build/release is ready for v{version}")
 

@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 		_bubble.visible = _bubble_time > 0.0
 	_until_fidget -= delta
 	if _until_fidget <= 0.0:
-		_until_fidget = randf_range(5.0, 14.0)
+		_until_fidget = randf_range(7.0, 18.0)
 		_fidget()
 
 
@@ -121,8 +121,6 @@ func _fidget() -> void:
 		return
 	var moves: Array = ["Interact", "Cheer", "Jump_Full_Short"] if p.pitch > 0.0 else ["Taunt", "Interact", "Hit_A"]
 	_act(p, moves.pick_random())
-	if p.pitch <= 0.0 and randf() < 0.6:
-		_speak(p, "", -10.0)
 
 
 func _act(p: Dictionary, move: String, then := "") -> void:
@@ -166,7 +164,7 @@ func react(mood: int, share := 0.6, line := "") -> void:
 		var sound: String = {HAPPY: "voice_cheer", WILD: "voice_cheer", SAD: "voice_aww", NEAR: "voice_ooh"}.get(mood, "")
 		# Three voices at once are a crowd. More are a noise.
 		if i < 3 and sound != "":
-			get_tree().create_timer(wait).timeout.connect(_speak.bind(p, sound, -3.0 if i == 0 else -7.0))
+			get_tree().create_timer(wait).timeout.connect(_speak.bind(p, sound, -7.0 if i == 0 else -11.0))
 		match mood:
 			HAPPY:
 				_later(wait, p, "Cheer")
@@ -180,7 +178,7 @@ func react(mood: int, share := 0.6, line := "") -> void:
 		for p in people:
 			if p.name == "Skeleton_Minion":
 				_later(0.5, p, "Death_C_Skeletons", "Death_C_Skeletons_Resurrect")
-				get_tree().create_timer(0.9).timeout.connect(_speak.bind(p, "", -2.0))
+				get_tree().create_timer(0.9).timeout.connect(_speak.bind(p, "", -7.0))
 
 
 func _later(wait: float, p: Dictionary, move: String, then := "") -> void:

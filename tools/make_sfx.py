@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the score sounds, the voices of the regulars and the sounds of the hall.
+"""Makes the score sounds and the voices of the regulars.
 
 Needs what make_music.py needs."""
 import subprocess
@@ -9,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
 
 sys.path.insert(0, str(Path(__file__).parent))
 from make_music import RATE, Piece, pitch  # noqa: E402
@@ -17,7 +16,6 @@ from make_music import RATE, Piece, pitch  # noqa: E402
 OUT = Path(__file__).resolve().parents[1] / "assets" / "sounds"
 GLOCK, CELESTA, HARP, BELL, TRUMPET, TROMBONE, BRASS, TIMPANI, OOH, AAH, XYLO, BLOCK, APPLAUSE = \
     9, 8, 46, 14, 56, 57, 61, 47, 53, 52, 13, 115, 126
-rng = np.random.default_rng(21)
 
 
 def save(name, x, peak, ogg=False, trim=True):
@@ -38,10 +36,6 @@ def save(name, x, peak, ogg=False, trim=True):
         wavfile.write(wav, RATE, data)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libvorbis", "-q:a", "3",
                         str(OUT / f"{name}.ogg")], check=True)
-
-
-def band(x, lo, hi):
-    return sosfilt(butter(2, [lo, hi], "band", fs=RATE, output="sos"), x)
 
 
 def run(p, voice, beat, notes, step, length, loud, more=0):
@@ -177,101 +171,6 @@ def voices():
         save(f"bones{k}", p.render(7000, 0.06, 0.4), 0.42)
 
 
-def wrap(x, seconds, cross=2.0):
-    """Makes a sound that can go round for ever: its end fades over its beginning."""
-    n, c = int(seconds * RATE), int(cross * RATE)
-    fade = np.sqrt(np.linspace(0, 1, c))
-    out = x[:n].copy()
-    out[:c] = out[:c] * fade + x[n:n + c] * fade[::-1]
-    return out
-
-
-def murmur(seconds):
-    """A dozen people talking at the far end of the hall. Voice-like buzzes pass through moving vowels."""
-    rate = 11025
-    n = int(seconds * rate)
-    total = np.zeros(n)
-    vowels = np.array([[730, 1090, 2440], [530, 1840, 2480], [390, 1990, 2550], [570, 840, 2410], [440, 1020, 2240],
-                       [300, 870, 2240], [640, 1190, 2390]])
-    for person in range(13):
-        base = rng.uniform(88, 135) if person % 3 else rng.uniform(165, 215)
-        t = 0.0
-        voice = np.zeros(n)
-        while t < seconds - 0.4:
-            for _ in range(rng.integers(3, 13)):  # a sentence
-                length = rng.uniform(0.09, 0.24)
-                m = int(length * rate)
-                k = int(t * rate)
-                if k + m >= n:
-                    break
-                f = base * 2 ** (rng.normal(0, 2.0) / 12) * np.linspace(1.03, 0.96, m)
-                phase = np.cumsum(f) / rate
-                buzz = (phase % 1.0) ** 6 - 0.14 + rng.normal(0, 0.03, m)
-                v = vowels[rng.integers(len(vowels))] * (1.0 if base < 150 else 1.13)
-                sound = sum(g * sosfilt(butter(1, [c * 0.90, c * 1.10], "band", fs=rate, output="sos"), buzz)
-                            for c, g in zip(v, (1, 0.55, 0.2)))
-                voice[k:k + m] += sound * np.sin(np.pi * np.linspace(0, 1, m)) ** 0.7 * rng.uniform(0.6, 1)
-                t += length * rng.uniform(0.85, 1.15) + (0.04 if rng.uniform() < 0.3 else 0)
-            t += rng.uniform(0.5, 3.8)
-        total += voice * rng.uniform(0.4, 1.0)
-    x = resample_poly(total, 4, 1)
-    d = np.arange(int(1.4 * RATE)) / RATE
-    hall = rng.standard_normal(len(d)) * np.exp(-d * 4.5)
-    hall /= np.sqrt((hall ** 2).sum())
-    x = 0.35 * x + 0.9 * fftconvolve(x, hall)[:len(x)]
-    return sosfilt(butter(2, [130, 1700], "band", fs=RATE, output="sos"), x)
-
-
-def fire(seconds):
-    n = int(seconds * RATE)
-    slow = np.interp(np.arange(n), np.linspace(0, n, int(seconds * 5)), rng.uniform(0.5, 1, int(seconds * 5)))
-    x = band(rng.standard_normal(n), 60, 420) * slow * 0.5
-    for _ in range(int(seconds * 15)):
-        k = rng.integers(0, n - 3000)
-        m = rng.integers(60, 700)
-        x[k:k + m] += band(rng.standard_normal(m), 1200, 6500) * np.exp(-np.arange(m) / m * 6) * rng.pareto(2.6) * 0.8
-    return np.tanh(x * 0.9)
-
-
-def hall():
-    save("murmur", wrap(murmur(34), 30), 0.5, True, False)
-    save("fire", wrap(fire(20), 17), 0.5, True, False)
-
-    def ring(parts, seconds, decay):
-        t = np.arange(int(seconds * RATE)) / RATE
-        return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * decay * (0.7 + f / 5000)) for f, a in parts)
-
-    for k in range(2):  # two mugs meet
-        f = (1890, 2230)[k]
-        a = ring([(f, 1), (f * 2.32, 0.6), (f * 4.2, 0.25)], 0.7, 9)
-        b = ring([(f * 1.17, 0.8), (f * 2.9, 0.4)], 0.7, 11)
-        a[int(0.012 * RATE):] += b[:-int(0.012 * RATE)]
-        save(f"clink{k}", a, 0.35)
-    t = np.arange(int(0.9 * RATE)) / RATE  # a chair or a floorboard creaks
-    rub = np.cumsum(38 + 30 * np.sin(t * 3.4) + rng.normal(0, 4, len(t))) / RATE
-    teeth = (np.diff(np.floor(rub), prepend=0) > 0).astype(float)
-    creak = sum(band(teeth, f * 0.94, f * 1.06) * g for f, g in ((410, 1), (930, 0.8), (1720, 0.4)))
-    save("creak", creak * np.sin(np.pi * t / 0.9) ** 0.8, 0.3)
-    hoot = np.zeros(int(1.7 * RATE))  # an owl outside
-    for at, length in ((0, 0.16), (0.32, 0.14), (0.55, 0.62)):
-        m = int(length * RATE)
-        s = np.linspace(0, 1, m)
-        f = 392 + 26 * np.sin(np.pi * s) + 5 * np.sin(2 * np.pi * 7 * s * length)
-        tone = np.sin(2 * np.pi * np.cumsum(f) / RATE)
-        hoot[int(at * RATE):int(at * RATE) + m] += (tone + 0.12 * tone ** 3) * np.sin(np.pi * s) ** 0.6
-    d = np.arange(int(1.6 * RATE)) / RATE
-    far = rng.standard_normal(len(d)) * np.exp(-d * 3.5)
-    far /= np.sqrt((far ** 2).sum())
-    save("owl", 0.5 * np.pad(hoot, (0, RATE)) + 0.5 * band(fftconvolve(hoot, far)[:len(hoot) + RATE], 250, 900), 0.3)
-    coins = np.zeros(int(0.8 * RATE))
-    for i in range(6):
-        c = ring([(rng.uniform(3300, 5200), 1), (rng.uniform(6000, 8800), 0.5)], 0.25, 26) * rng.uniform(0.4, 1)
-        k = int(rng.uniform(0, 0.4) * RATE)
-        coins[k:k + len(c)] += c
-    save("coins", coins, 0.22)
-
-
 if __name__ == "__main__":
     scores()
     voices()
-    hall()

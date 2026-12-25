@@ -26,7 +26,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT_VERSION }}
+          key: godot-${{ env.GODOT_VERSION }}-windows
 
       - name: Download Godot
         if: steps.cache.outputs.cache-hit != 'true'
@@ -41,7 +41,8 @@ jobs:
           templates=~/.local/share/godot/export_templates/$GODOT_VERSION.stable
           mkdir -p "$templates"
           unzip -qj "Godot_v$GODOT_VERSION-stable_export_templates.tpz" -d "$templates" \
-            templates/version.txt templates/linux_release.arm64
+            templates/version.txt templates/linux_release.arm64 \
+            templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe
           rm Godot_v* SHA512-SUMS.txt
 
       - name: Test and build
@@ -60,6 +61,21 @@ jobs:
           name: release
           path: build/release
           compression-level: 0
+
+  # Slow, so it runs beside everything else for pushes to main, and a release never waits for it.
+  update-on-windows:
+    if: github.ref_type != 'tag'
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Let the real game update itself
+        run: python tests/windows_update.py release
 
   publish:
     if: github.ref_type == 'tag'
