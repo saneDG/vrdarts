@@ -38,6 +38,12 @@ throw, `U` to undo, `Esc` for the menu.
 501, 301, Cricket, Around the Clock, High Score and Practice. 501 and 301 show a suggested finish and can
 end on a double or on anything.
 
+## The hall
+
+A radio stands on a barrel to the right of the line. Touch its keys to change the track or turn it off, or pull
+the trigger next to them. Hold the trigger on the knob and turn your hand for the volume. The menu has a
+**Radio** setting too. The regulars watch your darts and have opinions about them.
+
 ## How a throw works
 
 - The first start asks for five warm-up throws at the bull. From those it learns your speed and
@@ -93,15 +99,17 @@ tools/build.sh 1.2.0      # needs Godot's 4.7.2 export templates, zip and tar
 | `scripts/xr_rig.gd` | Headset, controllers, mouse fallback |
 | `scripts/pub.gd`, `dart.gd`, `shaders/` | Room, board and darts |
 | `tools/make_action_map.gd` | Controller bindings |
-| `tools/make_assets.py` | Makes every texture and sound |
+| `tools/make_assets.py`, `make_sfx.py`, `make_music.py` | Make every texture, sound and piece of music |
 | `scripts/updater.gd` | Updates from inside the game |
 | `scripts/split_pass.gd` | Needed for speed and foveation on the Steam Frame with Godot 4.7.2 |
 | `scripts/aimer.gd` | Fun aiming |
 | `scripts/crowd.gd`, `sparks.gd` | The regulars, sparks and fireworks |
+| `scripts/radio.gd`, `ambience.gd` | The radio, and the sounds of the hall |
 | `tools/import_kaykit.py` | Copies and slims the KayKit models |
 | `tests/` | Rules, full games, simulated controllers, pictures |
 
 On the headset the log is `~/.local/state/frame-darts/godot.log`.
 
-The characters and props are from the KayKit packs by [Kay Lousberg](https://www.kaylousberg.com), CC0. The font is
+The characters and props are from the KayKit packs by [Kay Lousberg](https://www.kaylousberg.com), CC0. The music and
+many sounds were made for this game with the FluidR3 GM instruments by Frank Wen (MIT). The font is
 Barlow Condensed, under the licence in `assets/fonts/OFL.txt`. Godot Engine is MIT licensed.

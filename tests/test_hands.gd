@@ -207,6 +207,7 @@ func _run() -> void:
 	rig.recentre()
 	await _fun()
 	await _pick_up()
+	await _radio()
 	print("%d failed" % failed)
 	quit(1 if failed else 0)
 
@@ -346,3 +347,63 @@ func _pick_up() -> void:
 	check(main.held == null and shown() == 1 and main.stuck.size() == 2, "undo puts the dart back")
 	trackers[0].invalidate_pose(&"aim")
 	check(await until(func() -> bool: return main.held != null, 300), "without the other hand, darts come by themselves")
+
+
+## Presses the radio's keys and turns its knob, as a hand would.
+func _radio() -> void:
+	settings.pick_up = false
+	main.open_menu()
+	await frames(3)
+	main.start_match()
+	var radio: Node3D = main.pub.radio
+	settings.music_on = true
+	settings.music_track = 0
+	radio.refresh()
+	var at := func(p: Vector3) -> Vector3: return radio.global_transform * p
+	var thrown: int = main.rules.s.players[0].darts
+	var next := Vector3(0.075, 0.21, 0.002)
+	pose(0, at.call(next + Vector3(0, 0.12, 0)))
+	await frames(5)
+	for i in 12: # Down onto the key, and up again.
+		pose(0, at.call(next + Vector3(0, 0.12 - 0.011 * i, 0)))
+		await process_frame
+	await frames(10)
+	check(settings.music_track == 1, "touching a key changes the track once")
+	pose(0, at.call(next + Vector3(0, 0.12, 0)))
+	await frames(5)
+	await until(func() -> bool: return radio.music.playing, 200)
+	check(radio.music.playing and "moon" in radio.music.stream.resource_path, "and the new track plays")
+	pose(0, at.call(Vector3(-0.075, 0.26, 0.002)))
+	await frames(3)
+	trackers[0].set_input(&"trigger", 1.0)
+	await frames(3)
+	trackers[0].set_input(&"trigger", 0.0)
+	await frames(3)
+	check(settings.music_track == 0, "the trigger next to a key works too")
+	pose(0, at.call(Vector3(0.0, 0.26, 0.002)))
+	await frames(3)
+	trackers[0].set_input(&"trigger", 1.0)
+	await frames(3)
+	trackers[0].set_input(&"trigger", 0.0)
+	await frames(3)
+	check(not settings.music_on and not radio.music.playing, "the middle key turns it off")
+	# The knob: hold it and roll the hand clockwise, as seen by the player.
+	settings.music_volume = 0.4
+	var knob: Vector3 = at.call(Vector3(0.105, 0.062, 0.09))
+	var front: Basis = radio.global_basis
+	aim_pose(0, knob, front)
+	await frames(3)
+	trackers[0].set_input(&"trigger", 1.0)
+	await frames(3)
+	for i in 20:
+		aim_pose(0, knob, front * Basis(Vector3.BACK, -0.02 * i))
+		await process_frame
+	check(settings.music_volume > 0.55 and settings.music_volume < 0.75, "turning the knob clockwise is louder (%.2f)" % settings.music_volume)
+	trackers[0].set_input(&"trigger", 0.0)
+	await frames(3)
+	aim_pose(0, knob, front)
+	await frames(3)
+	check(settings.music_volume > 0.55, "and stays there when let go")
+	check(main.rules.s.players[0].darts == thrown and main.held != null, "none of it threw a dart")
+	pose(0, Vector3(-0.15, 1.3, 1.95))
+	await frames(3)

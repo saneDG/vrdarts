@@ -7,6 +7,7 @@ const AMBER := Color(1.0, 0.66, 0.36)
 
 var board := Node3D.new()
 var crowd := Crowd.new()
+var radio := Radio.new()
 
 var _packs := {}
 var _time := 0.0
@@ -22,6 +23,7 @@ func _ready() -> void:
 	_furniture()
 	_candles()
 	add_child(crowd)
+	add_child(Ambience.new())
 	add_child(board)
 	board.position.y = BoardMath.BULL_HEIGHT
 	_board()
@@ -255,6 +257,12 @@ func _hall() -> void:
 
 
 func _furniture() -> void:
+	# The radio stands within reach of the throwing line, turned towards the player.
+	_prop("barrel_large", Vector3(0.93, 0, 1.95), 20, 0.375, 0.50)
+	add_mesh(self, cylinder(0.27, 0.27, 0.024, 48), textured("panel", 0.5, 0.7, Color(1.3, 1.0, 0.8)), Vector3(0.93, 0.755, 1.95))
+	radio.position = Vector3(0.93, 0.778, 1.95)
+	radio.rotation.y = deg_to_rad(-52)
+	add_child(radio)
 	# By the board: treasure on one side, barrels on the other.
 	_prop("chest_gold", Vector3(3.75, 0, 0.55), -35, 0.5, 0.75)
 	_prop("coin_stack_large", Vector3(3.05, 0, 0.30), 20, 0.36, 0.40)

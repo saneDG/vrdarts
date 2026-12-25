@@ -215,6 +215,12 @@ def sounds():
     write("grab", tone([(1450, 1), (2900, .3)], 0.05, 120), 0.25)
     write("click", tone([(900, 1), (1800, .4)], 0.07, 90), 0.4)
     write("hover", tone([(1300, 1)], 0.03, 160), 0.12)
+    # A radio between two stations: hiss, a whistle that slides, and a crackle.
+    t = t_axis(0.55)
+    r = rng.standard_normal(len(t))
+    whistle = np.sin(2 * np.pi * np.cumsum(700 + 900 * np.sin(t * 7) ** 2) / RATE) * 0.10
+    crackle = band(rng.standard_normal(len(t)) * (rng.uniform(size=len(t)) > 0.997), 900, 6000) * 5
+    write("static", (0.5 * band(r, 500, 3800) + whistle + crackle) * np.sin(np.pi * t / 0.55) ** 0.6, 0.28)
     bell = [(1, 1), (2.0, .35), (3.01, .14)]
     def notes(seq, gap, sec, decay):
         out = np.zeros(int((gap * len(seq) + sec) * RATE))
@@ -224,27 +230,6 @@ def sounds():
             out[at:at + len(n)] += n
         return out
     write("good", notes([659.3, 987.8], .08, .5, 9), 0.4)
-    write("bust", notes([233.1, 185.0], .15, .5, 9), 0.45)
-    write("win", notes([523.3, 659.3, 784.0, 1046.5], .12, 1.2, 4), 0.5)
-    # Applause: a few dozen people clapping at their own pace.
-    n = int(3.6 * RATE)
-    out = np.zeros(n + RATE)
-    for person in range(46):
-        at = rng.uniform(0, .45)
-        pace = rng.uniform(.17, .27)
-        lo = rng.uniform(700, 1300)
-        loud = rng.uniform(.25, 1)
-        while at < 3.4:
-            m = int(.03 * RATE)
-            clap = band(rng.standard_normal(m), lo, lo * 2.6) * np.exp(-np.arange(m) / RATE * 170)
-            env = min(1, at / .4) * min(1, (3.6 - at) / 1.8)
-            k = int(at * RATE)
-            out[k:k + m] += clap * loud * env
-            at += pace * rng.uniform(.9, 1.1)
-    wet = out.copy()
-    for d, g in ((.019, .4), (.037, .3), (.061, .2)):
-        wet += np.roll(out, int(d * RATE)) * g
-    write("applause", wet[:n], 0.6)
 
 
 def icon():

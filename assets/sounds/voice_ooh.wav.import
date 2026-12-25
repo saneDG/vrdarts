@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b4xsda10r6o7y"
-path="res://.godot/imported/applause.wav-5c907962a992cdf68ce11b6e03ead7b6.sample"
+uid="uid://dy7qbliqbgdug"
+path="res://.godot/imported/voice_ooh.wav-3ec69bba7baf3aa81d9cbef0eadae482.sample"
 
 [deps]
 
-source_file="res://assets/sounds/applause.wav"
-dest_files=["res://.godot/imported/applause.wav-5c907962a992cdf68ce11b6e03ead7b6.sample"]
+source_file="res://assets/sounds/voice_ooh.wav"
+dest_files=["res://.godot/imported/voice_ooh.wav-3ec69bba7baf3aa81d9cbef0eadae482.sample"]
 
 [params]
 

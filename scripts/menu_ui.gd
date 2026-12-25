@@ -11,6 +11,7 @@ signal quit
 signal update
 signal hand_changed
 signal picture_changed
+signal music_changed
 signal hovered
 signal clicked
 
@@ -38,6 +39,7 @@ var _status: Label
 var _start: Button
 var _finish_row: Control
 var _hand_row: Control
+var _music_row: Control
 
 
 func _ready() -> void:
@@ -78,7 +80,7 @@ func _ready() -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.35
-	left.add_theme_constant_override("separation", 16)
+	left.add_theme_constant_override("separation", 12)
 	body.add_child(left)
 	left.add_child(_label("Game", 34, DIM))
 	var modes := GridContainer.new()
@@ -101,6 +103,10 @@ func _ready() -> void:
 		hand_changed.emit())
 	_row(left, "Next dart", ["From other hand", "Automatic"], 0 if Settings.pick_up else 1,
 			func(i: int) -> void: Settings.pick_up = i == 0)
+	_music_row = _row(left, "Radio", ["Off", "Low", "Mid", "Full"], 0, func(i: int) -> void:
+		Settings.music_volume = [0.0, 0.3, 0.5, 0.8][i]
+		Settings.apply_volume()
+		music_changed.emit())
 	var hint := _label("Point a controller at a button and pull the trigger.\nYour other hand shows how the dart sits.", 32, DIM)
 	hint.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_END
 	left.add_child(hint)
@@ -158,6 +164,10 @@ func _ready() -> void:
 ## headline: shown at the top, such as who won. can_resume: a match is still running.
 func open(headline: String, can_resume: bool, again: bool) -> void:
 	_title.text = headline
+	var loud := 0
+	if Settings.music_on:
+		loud = 1 if Settings.music_volume < 0.4 else (2 if Settings.music_volume < 0.65 else 3)
+	(_music_row.find_children("*", "Button", true, false)[loud] as Button).button_pressed = true
 	(_hand_row.find_children("*", "Button", true, false)[Settings.last_hand] as Button).button_pressed = true
 	_resume.visible = can_resume
 	_start.text = "Play again" if again else ("Start new game" if can_resume else "Start game")

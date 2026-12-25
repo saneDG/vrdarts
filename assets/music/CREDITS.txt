@@ -1,0 +1,3 @@
+The music was composed for this game by tools/make_music.py.
+It is played with the FluidR3 GM instruments, copyright (c) 2000-2002, 2008 Frank Wen,
+released under the MIT licence.

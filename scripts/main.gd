@@ -61,6 +61,10 @@ func _ready() -> void:
 	rig.undo_pressed.connect(undo)
 	rig.menu_pressed.connect(toggle_menu)
 	rig.recentred.connect(_on_recentred)
+	pub.radio.touched.connect(func(h: int, strength: float) -> void:
+		rig.pulse(h, strength, 0.02)
+		if strength > 0.4:
+			play("click", pub.radio.global_position))
 	rig.session_ready.connect(_begin)
 	menu.start_match.connect(start_match)
 	menu.resume.connect(close_menu)
@@ -69,6 +73,10 @@ func _ready() -> void:
 	menu.height_changed.connect(set_board_height)
 	menu.hand_changed.connect(func() -> void: hand = Settings.last_hand)
 	menu.picture_changed.connect(func() -> void: rig.set_picture(Settings.picture, Settings.drawing))
+	menu.music_changed.connect(func() -> void:
+		if (Settings.music_volume > 0.0) != Settings.music_on:
+			pub.radio.toggle()
+		pub.radio.refresh())
 	menu.quit.connect(func() -> void:
 		Settings.save()
 		get_tree().quit())
@@ -164,9 +172,11 @@ func _wall_text(parent: Node3D, px: int, pos: Vector3) -> Label3D:
 
 func _load_sounds() -> void:
 	for id: String in ["thunk0", "thunk1", "thunk2", "thunk3", "wood", "floor", "throw", "grab", "click",
-			"hover", "good", "bust", "win", "applause"]:
+			"hover", "good", "double", "treble", "treble20", "bull25", "bull", "lowscore", "crowd_cheer", "crowd_ooh",
+			"crowd_aww", "bust", "score100", "score140", "score180", "matchwon", "applause"]:
 		var p := AudioStreamPlayer3D.new()
-		p.stream = load("res://assets/sounds/%s.wav" % id)
+		var file := "res://assets/sounds/%s.wav" % id
+		p.stream = load(file if ResourceLoader.exists(file) else file.replace(".wav", ".ogg"))
 		p.unit_size = 5.0
 		p.max_polyphony = 3
 		add_child(p)
@@ -204,12 +214,17 @@ func _process(delta: float) -> void:
 		preview.visible = not rig.flat and rig.hands[1 - ui_hand].tracked
 		if preview.visible:
 			preview.global_transform = rig.hold(1 - ui_hand)
+	if not rig.flat and not menu_panel.visible:
+		for i in 2:
+			if rig.hands[i].tracked:
+				pub.radio.touch(i, rig.hold(i), delta)
 	_tick_bunch(delta)
 	if held != null:
 		held.global_transform = rig.hold(hand)
 		held.visible = rig.flat or rig.hands[hand].tracked
 	_tick_aim(delta)
 	sparks.follow(flying)
+	pub.crowd.watch(flying != null or (held != null and armed))
 	if _banner_time > 0.0:
 		_banner_time -= delta
 		banner.modulate.a = clampf(_banner_time * 3.0, 0.0, 1.0)
@@ -459,6 +474,8 @@ func _on_pinched(h: int) -> void:
 			_point_at_menu()
 		menu_panel.click(true)
 		return
+	if not rig.flat and pub.radio.grab(h, rig.hold(h)):
+		return
 	if picking():
 		if h == hand:
 			armed = held != null # Taking a dart from the other hand happens in _tick_bunch.
@@ -486,6 +503,9 @@ func _on_released(h: int) -> void:
 	if menu_panel.visible:
 		if h == ui_hand:
 			menu_panel.click(false)
+		return
+	if pub.radio.let_go(h):
+		Settings.save()
 		return
 	if not armed or h != hand or held == null or flying != null:
 		return
@@ -591,63 +611,117 @@ func _on_landed(d: Dart) -> void:
 			after(1.4, _next_visit)
 
 
-## Sparks for the dart, and an answer from the crowd.
+## Sparks for the dart, a sound for its bed, and an answer from the room.
 func _celebrate(d: Dart, result: Dictionary) -> void:
 	var bed: Vector2i = result.bed
-	var special: bool = bed.y == 3 or bed.x == 25 or bed.y == 2
-	var useful: bool = rules.s.visit[-1].used > 0
 	var color := Color(1.0, 0.85, 0.55)
+	var sound := ""
 	if bed.x == 25:
 		color = Color(1.0, 0.35, 0.75)
+		sound = "bull" if bed.y == 2 else "bull25"
 	elif bed.y == 3:
 		color = Color(0.45, 0.85, 1.0)
+		sound = "treble20" if bed.x == 20 else "treble"
 	elif bed.y == 2:
 		color = Color(0.55, 1.0, 0.55)
+		sound = "double"
 	if d.state == Dart.STUCK:
-		sparks.burst(bull() + Vector3(d.hit.x, d.hit.y, 0.02), color, 1.0 if special else 0.45)
-	var big: bool = rules.s.visit_done and rules.mode in ["501", "301", "High Score", "Practice"] and rules.visit_total() >= 100
-	if result.event == "match" or (rules.s.visit_done and rules.visit_total() == 180 and not rules.s.bust):
-		pub.crowd.react(Crowd.WILD)
-		sparks.show_off(8)
-	elif result.event == "leg" or big:
-		pub.crowd.react(Crowd.WILD)
+		sparks.burst(bull() + Vector3(d.hit.x, d.hit.y, 0.02), color, 1.0 if sound != "" else 0.45)
+	# Good darts in a row sound higher and higher.
+	if sound != "" and result.event != "bust":
+		var streak := 0
+		for v: Dictionary in rules.s.visit.slice(0, -1):
+			streak += int(v.bed.y >= 2)
+		play(sound, bull(), pow(2.0, streak * 2.0 / 12.0))
+	elif (rules.mode == "Cricket" or rules.mode == "Around the Clock") and rules.s.visit[-1].used > 0:
+		play("good", bull())
+
+	var room := pub.crowd
+	var total := rules.visit_total()
+	var counts: bool = rules.s.visit_done and rules.mode in ["501", "301", "High Score", "Practice"]
+	var hall := Vector3(0, 1.5, 4.0)
+	if result.event == "match":
+		_after_dart("matchwon", bull())
+		play("applause", hall)
+		play("crowd_cheer", hall)
+		room.react(Crowd.WILD, 1.0, "What a game!")
+		sparks.show_off(10)
+	elif result.event == "bust":
+		_after_dart("bust", bull())
+		play("crowd_aww", hall)
+		room.react(Crowd.SAD, 0.7, "Bust!")
+	elif result.event == "leg":
+		_after_dart("score140", bull())
+		play("crowd_cheer", hall)
+		room.react(Crowd.WILD, 0.9)
+		sparks.show_off(4)
+	elif counts and total == 180:
+		_after_dart("score180", bull())
+		play("applause", hall)
+		play("crowd_cheer", hall)
+		room.react(Crowd.WILD, 1.0, "ONE HUNDRED AND EIGHTY!")
+		sparks.show_off(10)
+	elif counts and total >= 140:
+		_after_dart("score140", bull())
+		play("crowd_cheer", hall)
+		room.react(Crowd.WILD, 1.0, "%d!" % total)
+		sparks.show_off(5)
+	elif counts and total >= 100:
+		_after_dart("score100", bull())
+		play("crowd_cheer", hall)
+		room.react(Crowd.WILD, 0.8, "%d!" % total)
 		sparks.show_off(3)
-	elif result.event == "bust" or bed.y == 0:
-		pub.crowd.react(Crowd.SAD)
-	elif special and useful:
-		pub.crowd.react(Crowd.HAPPY)
+	elif counts and total >= 60:
+		room.react(Crowd.HAPPY, 0.7, "%d, not bad!" % total)
+	elif counts and total <= 12:
+		_after_dart("lowscore", bull())
+		room.react(Crowd.SAD, 0.6, "Only %d?" % total if total > 0 else "Nothing at all!")
+	elif bed == Vector2i(25, 2):
+		play("crowd_cheer", hall)
+		room.react(Crowd.HAPPY, 0.9, "Bullseye!")
+	elif bed == Vector2i(20, 3):
+		room.react(Crowd.HAPPY, 0.7, "Treble twenty!")
+	elif bed.y == 0:
+		room.react(Crowd.SAD, 0.5)
+	elif bed.y == 3 or bed.x == 25:
+		room.react(Crowd.HAPPY, 0.45)
+	elif _just_missed(d.hit):
+		play("crowd_ooh", hall)
+		room.react(Crowd.NEAR, 0.4)
+	elif bed.y == 2:
+		room.react(Crowd.HAPPY, 0.3)
+
+
+## Within a few millimetres of a treble or the bull, but not in it.
+func _just_missed(p: Vector2) -> bool:
+	var r := p.length()
+	return (r > BoardMath.R_OUTER_BULL and r < 0.024) or (r > 0.093 and r < BoardMath.R_TREBLE_IN) \
+			or (r > BoardMath.R_TREBLE_OUT and r < 0.113)
+
+
+## Fanfares wait until the sound of the dart itself has had its moment.
+func _after_dart(sound: String, at: Vector3) -> void:
+	get_tree().create_timer(0.4).timeout.connect(play.bind(sound, at))
 
 
 func _announce(result: Dictionary) -> void:
-	var at := bull()
 	var total := rules.visit_total()
 	match result.event:
 		"match":
 			say(_winner_line(), 3.2, MenuUi.ACCENT)
-			play("win", at)
-			play("applause", at + Vector3(0, 0, 3.5))
 			return
 		"leg":
 			say("Leg won", 2.6, MenuUi.ACCENT)
-			play("win", at)
 			return
 		"bust":
 			say("Bust", 1.4, Color(1.0, 0.42, 0.34))
-			play("bust", at)
 			return
 	if rules.s.visit_done and rules.mode != "Around the Clock" and rules.mode != "Cricket":
 		if total == 180:
 			say("180!", 2.4, MenuUi.ACCENT)
-			play("applause", at + Vector3(0, 0, 3.5))
-			play("win", at)
-			return
-		if total >= 100:
-			play("good", at)
-		say(str(total), 1.4, MenuUi.ACCENT if total >= 100 else MenuUi.INK)
+		else:
+			say(str(total), 1.4, MenuUi.ACCENT if total >= 100 else MenuUi.INK)
 		return
-	var used: int = rules.s.visit[-1].used
-	if (rules.mode == "Cricket" or rules.mode == "Around the Clock") and used > 0:
-		play("good", at)
 	say(BoardMath.bed_name(result.bed), 0.9)
 
 

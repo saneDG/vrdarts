@@ -22,6 +22,10 @@ var picture := 1
 ## XrRig.SAFE, FAST or FOVEATED.
 var drawing := 0
 var volume := 0.8
+## The radio.
+var music_on := true
+var music_track := 0
+var music_volume := 0.6
 var warmed_up := false
 var last_hand := 1
 ## Throw calibration per hand (0 = left, 1 = right).
@@ -39,11 +43,13 @@ var double_out := true
 ## Tests switch this off so they never touch the player's file.
 var persist := true
 
-const KEYS := ["aiming", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "knows_aim", "picture", "drawing", "volume", "warmed_up", "last_hand", "habit", "habit_throws", "habit_spread", "gain", "yaw",
+const KEYS := ["aiming", "board_height", "flight", "dart_up", "dart_out", "pick_up", "knows_pick_up", "knows_aim", "picture", "drawing", "volume", "music_on", "music_track", "music_volume", "warmed_up", "last_hand", "habit", "habit_throws", "habit_spread", "gain", "yaw",
 	"pitch", "mode", "double_out"]
 
 
 func _ready() -> void:
+	AudioServer.add_bus(1)
+	AudioServer.set_bus_name(1, "Music")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var file := ConfigFile.new()
 	if file.load(PATH) == OK:
@@ -76,3 +82,5 @@ func reset_calibration() -> void:
 
 func apply_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	# Loudness is felt in steps, not in numbers, so the square makes the knob feel even.
+	AudioServer.set_bus_volume_db(1, linear_to_db(maxf(music_volume * music_volume, 0.00001)))
