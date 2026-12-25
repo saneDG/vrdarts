@@ -23,6 +23,9 @@ const LINES := {
 	NEAR: ["Ooooh!", "So close!", "Just missed!", "By a hair!"],
 }
 
+## Where the skeleton falls apart: a hop away from the wall, in full view beside the mat.
+const STAGE := Vector3(-0.95, 0, 1.45)
+
 var people: Array[Dictionary] = []
 
 var _watching := false
@@ -39,7 +42,10 @@ func _ready() -> void:
 		node.rotation.y = deg_to_rad(p[2])
 		node.scale = Vector3.ONE * (p[3] as float)
 		add_child(node)
-		Pub.soft_shadow(self, Vector3(p[1].x, 0.005, p[1].z), 0.75 * p[3])
+		var shadow := Node3D.new()
+		shadow.position = Vector3(p[1].x, 0.005, p[1].z)
+		add_child(shadow)
+		Pub.soft_shadow(shadow, Vector3.ZERO, 0.75 * p[3])
 		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for word: String in GEAR:
@@ -59,7 +65,8 @@ func _ready() -> void:
 		voice.unit_size = 2.6
 		voice.max_db = 0.0
 		add_child(voice)
-		people.append({"name": p[0], "node": node, "player": player, "rest": p[4], "busy": 0.0, "next": "",
+		people.append({"name": p[0], "node": node, "player": player, "rest": p[4], "busy": 0.0, "queue": [], "waiting": false, "shadow": shadow,
+			"home": p[1],
 			"voice": voice, "pitch": p[6], "seated": "Sit" in p[4], "yaw": deg_to_rad(p[2]),
 			# Halfway to the board, so that a glance doesn't turn a back on the player.
 			"glance": lerp_angle(deg_to_rad(p[2]), atan2(-p[1].x, -p[1].z), 0.55)})
@@ -90,12 +97,10 @@ func _process(delta: float) -> void:
 			continue
 		p.busy -= delta
 		if p.busy <= 0.0:
-			var next: String = p.next
-			p.next = ""
-			if next != "":
-				_act(p, next)
-			else:
+			if (p.queue as Array).is_empty():
 				(p.player as AnimationPlayer).play(p.rest, 0.3)
+			else:
+				_next(p)
 	if _bubble.visible:
 		_bubble_time -= delta
 		_bubble.position.y += delta * 0.05
@@ -117,20 +122,34 @@ func watch(on: bool) -> void:
 ## Now and then somebody does something for no reason at all.
 func _fidget() -> void:
 	var p: Dictionary = people.pick_random()
-	if p.busy > 0.0 or p.seated or _watching:
+	if p.busy > 0.0 or p.seated or _watching or p.waiting or not (p.queue as Array).is_empty():
 		return
 	var moves: Array = ["Interact", "Cheer", "Jump_Full_Short"] if p.pitch > 0.0 else ["Taunt", "Interact", "Hit_A"]
 	_act(p, moves.pick_random())
 
 
-func _act(p: Dictionary, move: String, then := "") -> void:
+func _act(p: Dictionary, move: String) -> void:
 	var player: AnimationPlayer = p.player
 	if not player.has_animation(move):
 		return
 	player.stop(true)
 	player.play(move, 0.15)
 	p.busy = player.get_animation(move).length / player.speed_scale
-	p.next = then
+
+
+## Plays what comes next in the queue: a move, or a place to hop to.
+func _next(p: Dictionary) -> void:
+	var step: Variant = (p.queue as Array).pop_front()
+	if step is String:
+		_act(p, step)
+		if step == "Death_C_Skeletons":
+			_speak(p, "", -7.0)
+		return
+	_act(p, "Jump_Full_Short")
+	var hop := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	var time: float = p.busy * 0.7
+	hop.tween_property(p.node, "position", step, time).set_delay(p.busy * 0.15)
+	hop.tween_property(p.shadow, "position", Vector3(step.x, 0.005, step.z), time).set_delay(p.busy * 0.15)
 
 
 ## A sound in the voice of whoever makes it. Skeletons have none, so they rattle.
@@ -167,21 +186,24 @@ func react(mood: int, share := 0.6, line := "") -> void:
 			get_tree().create_timer(wait).timeout.connect(_speak.bind(p, sound, -7.0 if i == 0 else -11.0))
 		match mood:
 			HAPPY:
-				_later(wait, p, "Cheer")
+				_later(wait, p, ["Cheer"])
 			WILD:
 				if p.name != "Skeleton_Minion":
-					_later(wait, p, "Jump_Full_Short" if i % 2 else "Cheer", "Cheer")
+					_later(wait, p, ["Jump_Full_Short" if i % 2 else "Cheer", "Cheer"])
 			SAD, NEAR:
-				_later(wait, p, "Hit_A")
+				_later(wait, p, ["Hit_A"])
 	if mood == WILD:
-		# Too much excitement. He falls apart, then puts himself together again.
+		# Too much excitement. He hops forward, falls apart, puts himself together and hops back.
 		for p in people:
 			if p.name == "Skeleton_Minion":
-				_later(0.5, p, "Death_C_Skeletons", "Death_C_Skeletons_Resurrect")
-				get_tree().create_timer(0.9).timeout.connect(_speak.bind(p, "", -7.0))
+				_later(0.2, p, [STAGE, "Death_C_Skeletons", "Death_C_Skeletons_Resurrect", p.home])
 
 
-func _later(wait: float, p: Dictionary, move: String, then := "") -> void:
-	if (p.next as String) != "": # Still in the middle of something longer.
-		return
-	get_tree().create_timer(wait).timeout.connect(_act.bind(p, move, then))
+func _later(wait: float, p: Dictionary, moves: Array) -> void:
+	if p.waiting or not (p.queue as Array).is_empty() or p.node.position.distance_to(p.home) > 0.05:
+		return # Still in the middle of something longer.
+	p.waiting = true
+	get_tree().create_timer(wait).timeout.connect(func() -> void:
+		p.waiting = false
+		p.queue = moves
+		_next(p))

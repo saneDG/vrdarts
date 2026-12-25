@@ -108,6 +108,11 @@ func _run() -> void:
 	await frames(6)
 	await shot("180")
 	check(main.rules.s.players[0].score == 321, "180 scored")
+	var minion: Dictionary = main.pub.crowd.people[1]
+	check(await until(func() -> bool: return minion.player.current_animation == "Death_C_Skeletons"), "the skeleton falls apart")
+	# His bones fly 1.35 m backwards. The wall is at z = -0.1.
+	check(minion.node.position.z > 1.3, "well clear of the wall")
+	check(await until(func() -> bool: return minion.player.current_animation == "Idle" and minion.node.position.distance_to(minion.home) < 0.02), "and goes back to his place")
 	check(await until(func() -> bool: return main.rules.s.round == 2 and main.held != null and main.stuck.is_empty()), "darts clear for the next visit")
 
 	# A quick finish, and the menu returns with the result.
