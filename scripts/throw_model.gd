@@ -13,10 +13,12 @@ const TIP := 0.066
 ## just as much as it needs, so changing the setting never calls for tuning again.
 const TARGET_SPEED := 6.8
 const FLIGHT_SPEED: Array[float] = [6.8, 5.6, 5.0]
-const HISTORY := 0.30
+const HISTORY := 0.45
 const LOOKBACK := 0.17
 const CLIMB := 0.7
 const AFTER_CLIMB := 0.020
+## Hand positions this far around a moment count towards it, in seconds. When frames come slowly the
+## windows widen, because a speed needs several positions whatever the frame rate.
 const HALF_WINDOW := 0.025
 const CURVE_WINDOW := 0.045
 const MIN_FORWARD := 0.9
@@ -33,14 +35,16 @@ static func estimate(samples: Array[Vector4]) -> Dictionary:
 	if samples.size() < 4:
 		return {}
 	var now := samples[-1].w
+	var gap := _spacing(samples)
+	var half := maxf(HALF_WINDOW, gap * 1.3)
 	var times: Array[float] = []
 	var speeds: Array[float] = []
 	var peak := 0.0
 	var peak_i := -1
 	for s in samples:
-		if now - s.w > LOOKBACK:
+		if now - s.w > LOOKBACK + gap:
 			continue
-		var fit := _fit(samples, s.w)
+		var fit := _fit(samples, s.w, half)
 		if fit.is_empty():
 			continue
 		times.append(fit.time)
@@ -61,7 +65,7 @@ static func estimate(samples: Array[Vector4]) -> Dictionary:
 		cross = lerpf(times[i - 1], times[i],
 				inverse_lerp(speeds[i - 1], speeds[i], peak * CLIMB))
 	var moment := minf(cross + AFTER_CLIMB, times[peak_i])
-	var best := _curve(samples, moment)
+	var best := _curve(samples, moment, half, maxf(CURVE_WINDOW, gap * 1.9))
 	if best.is_empty():
 		return {}
 	# Reject waves and drops: a throw goes mostly towards the board.
@@ -73,14 +77,14 @@ static func estimate(samples: Array[Vector4]) -> Dictionary:
 
 
 ## Position and velocity at `moment` from a quadratic fit over a wider window.
-static func _curve(samples: Array[Vector4], moment: float) -> Dictionary:
+static func _curve(samples: Array[Vector4], moment: float, half: float, window: float) -> Dictionary:
 	var basis := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 	var rx := Vector3.ZERO
 	var ry := Vector3.ZERO
 	var rz := Vector3.ZERO
 	var n := 0
 	for s in samples:
-		var x := (s.w - moment) / CURVE_WINDOW
+		var x := (s.w - moment) / window
 		if absf(x) > 1.0:
 			continue
 		var row := Vector3(1.0, x, x * x)
@@ -92,22 +96,30 @@ static func _curve(samples: Array[Vector4], moment: float) -> Dictionary:
 		rz += row * s.z
 		n += 1
 	if n < 4 or absf(basis.determinant()) < 1e-9:
-		return _fit(samples, moment)
+		return _fit(samples, moment, half)
 	var inv := basis.inverse()
 	var cx := inv * rx
 	var cy := inv * ry
 	var cz := inv * rz
 	return {"position": Vector3(cx.x, cy.x, cz.x), "time": moment,
-		"velocity": Vector3(cx.y, cy.y, cz.y) / CURVE_WINDOW}
+		"velocity": Vector3(cx.y, cy.y, cz.y) / window}
 
 
-## Straight-line least-squares fit of the positions within HALF_WINDOW of `centre`.
-static func _fit(samples: Array[Vector4], centre: float) -> Dictionary:
+## The usual time between two hand positions.
+static func _spacing(samples: Array[Vector4]) -> float:
+	var gaps: Array[float] = []
+	for i in range(1, samples.size()):
+		gaps.append(samples[i].w - samples[i - 1].w)
+	return median(gaps)
+
+
+## Straight-line least-squares fit of the positions within `half` seconds of `centre`.
+static func _fit(samples: Array[Vector4], centre: float, half: float) -> Dictionary:
 	var n := 0
 	var mean_t := 0.0
 	var mean_p := Vector3.ZERO
 	for s in samples:
-		if absf(s.w - centre) <= HALF_WINDOW:
+		if absf(s.w - centre) <= half:
 			n += 1
 			mean_t += s.w
 			mean_p += Vector3(s.x, s.y, s.z)
@@ -118,7 +130,7 @@ static func _fit(samples: Array[Vector4], centre: float) -> Dictionary:
 	var stt := 0.0
 	var stp := Vector3.ZERO
 	for s in samples:
-		if absf(s.w - centre) <= HALF_WINDOW:
+		if absf(s.w - centre) <= half:
 			var dt := s.w - mean_t
 			stt += dt * dt
 			stp += (Vector3(s.x, s.y, s.z) - mean_p) * dt

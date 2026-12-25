@@ -2,7 +2,8 @@ extends SceneTree
 ## Plays with simulated controllers: Godot's own trackers get hand poses and trigger values, as a
 ## headset would send them. Run: godot --headless --xr-mode off --path . --fixed-fps 90 -s tests/test_hands.gd
 
-const RATE := 90.0
+## Frames a second. Must match --fixed-fps. Give another as an argument to try a slow headset.
+var RATE := 90.0
 
 var main: Node3D
 var rig: XrRig
@@ -70,6 +71,8 @@ func throw_dart(h: int, late: float, power := 9.0, aim := 0.0) -> void:
 
 
 func _run() -> void:
+	for a in OS.get_cmdline_user_args():
+		RATE = float(a)
 	seed(13)
 	settings = root.get_node("Settings")
 	settings.persist = false
@@ -113,6 +116,21 @@ func _run() -> void:
 		await throw_dart(1, randf_range(0.0, 0.06), randfn(9.0, 0.3))
 	check(await until(func() -> bool: return main.menu_panel.visible), "five warm-up throws, then the menu")
 	print("      tuned: gain %.2f, yaw %.1f, pitch %.1f degrees" % [settings.gain[1], rad_to_deg(settings.yaw[1]), rad_to_deg(settings.pitch[1])])
+
+	if RATE < 60.0: # A headset that can't keep up: every throw must still leave the hand.
+		for aiming in 4:
+			settings.aiming = aiming
+			main.open_menu()
+			await frames(3)
+			main.start_match()
+			var before: int = main.rules.s.players[0].darts
+			for i in 12:
+				await throw_dart(1, randf_range(0.0, 0.06), randfn(9.0, 0.4))
+			var left: int = main.rules.s.players[0].darts - before
+			check(left == 12, "%d of 12 throws leave the hand at %d frames a second, aiming %d" % [left, RATE, aiming])
+		print("%d failed" % failed)
+		quit(1 if failed else 0)
+		return
 
 	# Start a game with the laser and trigger.
 	for b: Button in main.menu.find_children("*", "Button", true, false):

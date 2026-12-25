@@ -23,6 +23,7 @@ engine -s tests/test_rules.gd
 engine -s tests/test_aimer.gd
 engine --fixed-fps 60 -s tests/play_through.gd
 engine --fixed-fps 90 -s tests/test_hands.gd
+engine --fixed-fps 36 -s tests/test_hands.gd -- 36
 engine -s tests/test_updater.gd
 engine --export-release "Steam Frame"
 cp steamframe/launch.sh steamframe/install.py vrpreferences.json build/steam-frame/

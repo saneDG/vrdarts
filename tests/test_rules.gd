@@ -211,18 +211,20 @@ func _throws() -> void:
 	check(ThrowModel.estimate(still).is_empty(), "lowering the hand is not a throw")
 	check(ThrowModel.estimate(back).is_empty(), "pulling back is not a throw")
 	# The estimate must hardly depend on how late the trigger is released.
-	for rate: float in [72.0, 90.0, 120.0]:
+	for rate: float in [30.0, 36.0, 45.0, 60.0, 72.0, 90.0, 120.0]:
 		var pitches: Array[float] = []
 		for i in 300:
 			var e := ThrowModel.estimate(arm(rate, randf_range(0.0, 0.07), 12.0, 0.0, 0.0004))
-			pitches.append(ThrowModel.angles(e.velocity).y)
+			check(not e.is_empty(), "throw noticed at %d Hz" % rate)
+			if not e.is_empty():
+				pitches.append(ThrowModel.angles(e.velocity).y)
 		var middle := ThrowModel.median(pitches)
 		var sum := 0.0
 		for q in pitches:
 			sum += (q - middle) * (q - middle)
 		var sd := rad_to_deg(sqrt(sum / pitches.size()))
 		print("  %3.0f Hz: launch angle varies %.2f degrees when release is 0-70 ms late" % [rate, sd])
-		check(sd < 1.3, "release timing at %d Hz" % rate)
+		check(sd < (1.3 if rate > 70.0 else 9.0), "release timing at %d Hz" % rate)
 	for rate: float in [72.0, 90.0, 120.0]:
 		# Warm up with five varied throws, then measure the grouping.
 		var warm := []

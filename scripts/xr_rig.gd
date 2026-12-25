@@ -256,7 +256,7 @@ func set_picture(picture: int, drawing: int) -> void:
 func _apply_picture() -> void:
 	if flat or xr == null or not xr.is_initialized():
 		return
-	_settle = 4.0
+	_settle = 2.0
 	_slow = 0
 	_frames = 0
 	var foveated := _drawing == FOVEATED and xr.is_foveation_supported()
@@ -312,17 +312,19 @@ func _watch_speed(now: float, delta: float) -> void:
 	if _frames == 0:
 		_since = now
 	_frames += 1
-	if now - _since < 2.0:
+	if now - _since < 1.0:
 		return
 	_rate = (_frames - 1) / (now - _since)
 	_frames = 0
-	_slow = _slow + 1 if xr.display_refresh_rate > 1.0 and _rate < xr.display_refresh_rate * 0.88 else 0
+	var full := xr.display_refresh_rate if xr.display_refresh_rate > 1.0 else 72.0
+	_slow = _slow + 1 if _rate < full * 0.88 else 0
 	if _slow < 2:
 		return
 	if _width <= PICTURE[0]:
 		return
-	_width = maxf(_width * 0.88, PICTURE[0])
-	print("Only %.0f of %.0f frames a second, so drawing less." % [_rate, xr.display_refresh_rate])
+	# A headset that misses its beat drops to half the frames, so there is a long way to go.
+	_width = maxf(_width * (0.80 if _rate < full * 0.7 else 0.88), PICTURE[0])
+	print("Only %.0f of %.0f frames a second, so drawing less." % [_rate, full])
 	_apply_picture()
 
 
